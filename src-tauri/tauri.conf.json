@@ -27,12 +27,21 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["deb", "rpm", "appimage", "nsis", "msi"],
+    "targets": [
+      "deb",
+      "rpm",
+      "appimage",
+      "nsis",
+      "msi"
+    ],
     "category": "Utility",
     "shortDescription": "Offline text-to-speech for content creators",
     "longDescription": "Turns written scripts into spoken audio entirely on your own machine. No per-character billing, no network connection, works offline.",
     "licenseFile": "../LICENSE.md",
-    "resources": [],
+    "resources": {
+      "../models/model.onnx": "models/model.onnx",
+      "../voices/": "voices/"
+    },
     "createUpdaterArtifacts": false
   }
 }
