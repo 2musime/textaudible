@@ -4,6 +4,8 @@
 //! nothing here is production code and nothing depends on it.
 
 mod audio;
+mod bench;
+mod gauntlet;
 mod guards;
 mod leaktest;
 mod synth;
@@ -29,6 +31,17 @@ async fn main() -> Result<()> {
     match cmd.as_deref() {
         Some("probe") => probe().await,
         Some("synth") => synth::run(std::path::Path::new("bench-out")).await,
+        Some("gauntlet") => gauntlet::run(),
+        // One variant per process: RSS is only meaningful in a fresh address
+        // space, because the allocator does not return freed engine memory to
+        // the OS, which made the second variant's figures meaningless.
+        Some("bench") => {
+            bench::report_host();
+            match std::env::args().nth(2).as_deref() {
+                Some("int8") => bench::run("model_quantized.onnx", "int8").await,
+                _ => bench::run("model.onnx", "fp32").await,
+            }
+        }
         Some("leaktest") => {
             leaktest::run(false, true)?;
             leaktest::run(false, false)?;
@@ -37,11 +50,11 @@ async fn main() -> Result<()> {
         }
         Some(other) => {
             eprintln!("unknown subcommand: {other}");
-            eprintln!("usage: spike <probe|synth|leaktest>");
+            eprintln!("usage: spike <probe|synth|bench|gauntlet|leaktest>");
             std::process::exit(2);
         }
         None => {
-            eprintln!("usage: spike <probe|synth|leaktest>");
+            eprintln!("usage: spike <probe|synth|bench|gauntlet|leaktest>");
             std::process::exit(2);
         }
     }
