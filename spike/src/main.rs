@@ -3,8 +3,10 @@
 //! Standalone, no UI. Answers the Phase 0 gate questions and is then discarded:
 //! nothing here is production code and nothing depends on it.
 
-mod espeak_guard;
+mod audio;
+mod guards;
 mod leaktest;
+mod synth;
 
 use anyhow::{Context, Result};
 use kokoro_en::{G2pEspeakCapability, KokoroTts, Voice, g2p_espeak_capability};
@@ -21,11 +23,12 @@ async fn main() -> Result<()> {
     // subcommand manages the variable itself, because its whole purpose is to
     // compare guarded against unguarded behaviour.
     if cmd.as_deref() != Some("leaktest") {
-        espeak_guard::enforce_no_subprocess_g2p();
+        guards::apply_all();
     }
 
     match cmd.as_deref() {
         Some("probe") => probe().await,
+        Some("synth") => synth::run(std::path::Path::new("bench-out")).await,
         Some("leaktest") => {
             leaktest::run(false, true)?;
             leaktest::run(false, false)?;
@@ -34,11 +37,11 @@ async fn main() -> Result<()> {
         }
         Some(other) => {
             eprintln!("unknown subcommand: {other}");
-            eprintln!("usage: spike <probe|leaktest>");
+            eprintln!("usage: spike <probe|synth|leaktest>");
             std::process::exit(2);
         }
         None => {
-            eprintln!("usage: spike <probe|leaktest>");
+            eprintln!("usage: spike <probe|synth|leaktest>");
             std::process::exit(2);
         }
     }
@@ -50,7 +53,7 @@ async fn main() -> Result<()> {
 async fn probe() -> Result<()> {
     println!("== TextAudible M0 spike: capability probe ==");
 
-    let espeak_on_path = espeak_guard::system_espeak_present();
+    let espeak_on_path = guards::system_espeak_present();
     println!("system espeak-ng on PATH ..... {espeak_on_path}");
 
     // Read back through kokoro-en's own capability check, so the recorded value
@@ -66,8 +69,8 @@ async fn probe() -> Result<()> {
         println!("  -> guard effective: espeak-ng present but unreachable by the crate");
     }
 
-    let model = Path::new(MODEL_DIR).join("model.onnx");
-    let voices = Path::new(MODEL_DIR).join("voices");
+    let model = Path::new(MODEL_DIR).join("model_quantized.onnx");
+    let voices = std::path::PathBuf::from("voices");
     if !model.exists() {
         println!(
             "\nmodel not fetched yet ({}). Run scripts/fetch-models.sh.",
@@ -76,7 +79,8 @@ async fn probe() -> Result<()> {
         return Ok(());
     }
 
-    let tts = KokoroTts::new(&model, &voices)
+    // Both parameters share one generic `P`, so they must be the same type.
+    let tts = KokoroTts::new(model.clone(), voices)
         .await
         .with_context(|| format!("loading Kokoro model from {}", model.display()))?;
     let (audio, took) = tts
