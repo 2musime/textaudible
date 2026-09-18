@@ -26,7 +26,7 @@ run() {
     fi
 }
 
-echo "== TextAudible gate =="
+echo "== Textaudible gate =="
 
 run "cargo fmt --check"      cargo fmt --all --check
 run "cargo clippy -D warnings" cargo clippy --workspace --all-targets -- -D warnings
@@ -138,6 +138,22 @@ printf '  %-34s' "no em dashes in UI copy"
 if grep -rlq "\xe2\x80\x94" src/ 2>/dev/null; then
     echo "FAIL"
     grep -rn "\xe2\x80\x94" src/ 2>/dev/null | head -5 | sed 's/^/      /'
+    fail=1
+else
+    echo "ok"
+fi
+
+# A release binary built with plain `cargo build --release` does NOT embed the
+# frontend: Tauri only bundles it through its own CLI, and the binary silently
+# falls back to the dev server, showing "Connection refused" instead of the UI.
+# Build with `npm run tauri build`.
+printf '  %-34s' "release binary embeds frontend"
+bin=target/release/textaudible-app
+if [ ! -f "$bin" ]; then
+    echo "SKIPPED (not built)"
+elif strings "$bin" 2>/dev/null | grep -q "127.0.0.1:1420"; then
+    echo "FAIL"
+    echo "      binary points at the dev server; rebuild with: npm run tauri build"
     fail=1
 else
     echo "ok"

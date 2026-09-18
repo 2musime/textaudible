@@ -1,7 +1,7 @@
-# Installing and Updating TextAudible
+# Installing and Updating Textaudible
 
 Satisfies SRS **NFR-6.7**: there is no auto-update mechanism, because that would
-require network access and TextAudible makes no outbound connection (C1). The
+require network access and Textaudible makes no outbound connection (C1). The
 distribution and upgrade procedure is therefore documented rather than
 automated.
 
@@ -13,10 +13,10 @@ first launch.
 
 | Platform | File | Size |
 |---|---|---|
-| Fedora, RHEL, openSUSE | `TextAudible-<version>.x86_64.rpm` | ~312 MB |
-| Debian, Ubuntu, Mint | `TextAudible_<version>_amd64.deb` | ~312 MB |
-| Any Linux | `TextAudible_<version>_amd64.AppImage` | ~312 MB |
-| Windows 10/11 | `TextAudible_<version>_x64-setup.exe` or `.msi` | not yet released |
+| Fedora, RHEL, openSUSE | `Textaudible-<version>.x86_64.rpm` | ~312 MB |
+| Debian, Ubuntu, Mint | `Textaudible_<version>_amd64.deb` | ~312 MB |
+| Any Linux | `Textaudible_<version>_amd64.AppImage` | ~312 MB |
+| Windows 10/11 | `Textaudible_<version>_x64-setup.exe` or `.msi` | not yet released |
 
 The size is the speech model: 325 MB of neural network weights that run on your
 machine instead of someone else's server.
@@ -34,20 +34,20 @@ machine instead of someone else's server.
 ### Fedora, RHEL, openSUSE
 
 ```sh
-sudo dnf install ./TextAudible-<version>.x86_64.rpm
+sudo dnf install ./Textaudible-<version>.x86_64.rpm
 ```
 
 ### Debian, Ubuntu, Mint
 
 ```sh
-sudo apt install ./TextAudible_<version>_amd64.deb
+sudo apt install ./Textaudible_<version>_amd64.deb
 ```
 
 ### AppImage — no installation
 
 ```sh
-chmod +x TextAudible_<version>_amd64.AppImage
-./TextAudible_<version>_amd64.AppImage
+chmod +x Textaudible_<version>_amd64.AppImage
+./Textaudible_<version>_amd64.AppImage
 ```
 
 The AppImage needs no root and installs nothing. It is the right choice for a
@@ -55,7 +55,7 @@ locked-down machine, or for trying the application without committing to it.
 
 ### If the window does not appear
 
-TextAudible uses your system's WebKit runtime. Most desktop installations
+Textaudible uses your system's WebKit runtime. Most desktop installations
 already have it. If the application starts and no window appears:
 
 ```sh
@@ -96,9 +96,9 @@ Check for new versions yourself, whenever it suits you, at the download page.
 ## Uninstalling
 
 ```sh
-sudo dnf remove TextAudible      # Fedora
+sudo dnf remove Textaudible      # Fedora
 sudo apt remove textaudible      # Debian / Ubuntu
-rm TextAudible*.AppImage         # AppImage
+rm Textaudible*.AppImage         # AppImage
 ```
 
 To remove your pronunciation list as well:

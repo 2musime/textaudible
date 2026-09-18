@@ -7,7 +7,7 @@ This register exists because the Piper voice catalogue failed exactly this
 check. ADR-0001 Gate 3 found `en_US-ryan-medium` and `en_US-hfc_female-medium`
 to be CC BY-NC-SA 4.0 (non-commercial), and lessac-derived voices to inherit a
 Blizzard corpus licence restricting use to research. The problem was structural,
-not a matter of picking different files. Every voice added to TextAudible clears
+not a matter of picking different files. Every voice added to Textaudible clears
 this bar first.
 
 ## Provenance
