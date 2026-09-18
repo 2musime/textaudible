@@ -10,6 +10,7 @@
 
 use crate::commands::EngineStatus;
 use crate::engine::{KokoroEngine, SynthesisEngine};
+use crate::lexicon::{Entry, Lexicon};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::RwLock;
@@ -24,6 +25,8 @@ struct Inner {
 #[derive(Clone, Default)]
 pub struct AppState {
     inner: Arc<RwLock<Inner>>,
+    lexicon: Arc<RwLock<Lexicon>>,
+    lexicon_path: Arc<RwLock<Option<PathBuf>>>,
 }
 
 impl AppState {
@@ -49,6 +52,47 @@ impl AppState {
                 voices: vec![],
                 error: guard.error.clone(),
             },
+        }
+    }
+
+    // --- Pronunciation lexicon (FR-1.5, FR-1.7) ---
+
+    /// Read the saved lexicon. A missing file is an empty lexicon; a corrupt
+    /// one surfaces as an error rather than silently discarding entries.
+    pub async fn init_lexicon(&self, path: PathBuf) -> Result<(), String> {
+        let loaded = Lexicon::load(&path)?;
+        *self.lexicon.write().await = loaded;
+        *self.lexicon_path.write().await = Some(path);
+        Ok(())
+    }
+
+    pub async fn lexicon_entries(&self) -> Vec<Entry> {
+        self.lexicon.read().await.entries()
+    }
+
+    /// Apply the lexicon to a line. Runs before the engine's normalisation, so
+    /// a user override wins over any built-in rule.
+    pub async fn apply_lexicon(&self, text: &str) -> String {
+        self.lexicon.read().await.apply(text)
+    }
+
+    pub async fn set_lexicon_entry(&self, word: &str, respelling: &str) -> Result<(), String> {
+        self.lexicon.write().await.set(word, respelling)?;
+        self.persist_lexicon().await
+    }
+
+    pub async fn remove_lexicon_entry(&self, word: &str) -> Result<(), String> {
+        self.lexicon.write().await.remove(word);
+        self.persist_lexicon().await
+    }
+
+    async fn persist_lexicon(&self) -> Result<(), String> {
+        let path = self.lexicon_path.read().await.clone();
+        match path {
+            Some(p) => self.lexicon.read().await.save(&p),
+            // In-memory only: the UI still works, but say so rather than
+            // pretending the entry was saved.
+            None => Err("Pronunciations cannot be saved: no storage folder is available.".into()),
         }
     }
 
