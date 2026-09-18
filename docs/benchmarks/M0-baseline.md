@@ -1,0 +1,335 @@
+# M0 Baseline — Phase 0 Feasibility Spike
+
+| | |
+|---|---|
+| **Document ID** | TA-BM-M0 |
+| **Date** | 18 September 2026 |
+| **Status** | Complete — awaiting gate decision |
+| **Related** | TA-SRS-001 §4.1.2, TA-ADR-0001 §Validation |
+
+**Every figure here was measured on the machine named below.** Anything not
+measured is written "not measured". No estimate appears as a result.
+
+---
+
+## Reference machine
+
+| | |
+|---|---|
+| CPU | Intel Core i7-1255U — 10 cores / 12 threads (2 performance + 8 efficiency), 4.70 GHz max |
+| RAM | 15 GiB |
+| OS | Fedora 44, kernel 7.2.5 |
+| Toolchain | rustc 1.98.1, cargo 1.98.1 |
+| Build | `--release`, `lto = "thin"`, `opt-level = 3` |
+| Conditions | System otherwise idle. Warm-up discarded, 3 repeats, median reported. |
+
+> **R-9 applies to every figure below.** This machine has 12 threads and 15 GiB
+> against the 8 GB / 4-core laptop the product is positioned for (SRS §2.2).
+> Real-world performance on user hardware will be worse. No figure here is a
+> guarantee on user hardware. A constrained re-run (`taskset` to 4 cores, 8 GiB
+> cgroup cap) remains available and would cost roughly half a day.
+
+---
+
+## 1. Licence gate — SRS A-1, ADR-0001 check 1
+
+**PASS on Linux.**
+
+| Build | espeak in `cargo tree` |
+|---|---|
+| `--no-default-features` | **absent** |
+| default features | `espeak-rs 0.1.9` → `espeak-rs-sys 0.1.9` |
+
+The control proves `--no-default-features` is what removes it, rather than it
+being absent for an unrelated reason.
+
+**Finding — a licence-only gate cannot catch espeak.** `espeak-rs` and
+`espeak-rs-sys` both declare `license = "MIT"` in Cargo.toml while vendoring and
+linking GPL-3.0 espeak-ng. With default features restored, `cargo deny` reports:
+
+```
+bans FAILED, licenses ok
+```
+
+This is ADR-0001's Gate 2 conclusion — "Piper's MIT header does not launder
+espeak-ng's GPL" — appearing in crate metadata. The explicit `[bans]` list in
+`deny.toml` is therefore the load-bearing control for NFR-5.2, not a redundant
+second opinion. CI additionally greps `cargo tree` for crate names.
+
+Two licences allowed after review, rationale recorded in `deny.toml`:
+
+| Licence | Crate | Ships? | Assessment |
+|---|---|---|---|
+| WTFPL | `language-tokenizer 0.1.0` (via misaki-rs) | **yes, runtime** | FSF Free/Libre, no conditions — more permissive than MIT, but no warranty disclaimer. **Flagged for the product owner.** |
+| CDLA-Permissive-2.0 | `webpki-root-certs` (via ort-sys) | no, build-only | Absent from `cargo tree -e normal` |
+
+---
+
+## 2. C5 — user text and the process table
+
+**Finding: `--no-default-features` does not close the espeak path.** It removes
+only the linked GPL espeak. `kokoro-en` compiles `src/g2p/espeak_cli.rs`
+**unconditionally** — the module is not feature-gated — and at runtime shells out
+to any `espeak-ng` on PATH. espeak-ng 1.52.0 is installed on this machine, so
+the path was live.
+
+Two of its code paths put user text in argv: `segment_ipa()` falls back to
+`.arg(text)` when the local espeak-ng lacks `--stdin`, and `word_ipa()` always
+uses `.arg()`. Anything in argv is readable by any local process via
+`/proc/<pid>/cmdline`.
+
+Demonstrated rather than asserted (`spike/src/leaktest.rs`), substituting a fake
+espeak-ng that records its own argv and running a canary string through G2P:
+
+| Scenario | Subprocess spawned | Canary in argv |
+|---|---|---|
+| Unguarded, espeak supports `--stdin` | yes | no (passed via stdin) |
+| Unguarded, espeak lacks `--stdin` | yes | **YES — leaked** |
+| Guarded | **no** | no |
+
+`guards::enforce_no_subprocess_g2p()` sets `KOKORO_ESPEAK_NG=0` before any G2P
+call and closes both paths. Recorded as **SRS R-10**; must be carried into
+production code at Phase 1.
+
+Note the cost: with no espeak backend, `kokoro-en` runs in `DegradedMisakiOnly`
+mode and letter-spells out-of-vocabulary words. C5 compliance and OOV quality are
+in direct tension, which is what makes §5 below matter.
+
+---
+
+## 3. Synthesis — ADR-0001 check 3
+
+**PASS.** Valid, non-silent 24 kHz mono WAV from both variants. Output is
+**byte-identical across runs** for both, so SRS FR-2.8 holds.
+
+---
+
+## 4. Performance — SRS A-3, A-4; ADR-0001 check 5
+
+Corpus: 12 independent sentences, 37.2 s of audio, voice `af_heart`,
+CPU execution provider.
+
+### 4.1 Single stream
+
+| Variant | RTF | Median | Runs | Model load | Resident |
+|---|---|---|---|---|---|
+| **fp32** | **0.367** | 13.69 s | 13.69, 13.56, 14.55 | 0.95 s | **428 MB** |
+| int8 | 1.342 | 49.74 s | 50.11, 49.74, 47.06 | 1.76 s | 180 MB |
+
+**Finding — int8 is 3.66× SLOWER than fp32**, inverting the "int8 preferred"
+assumption in ADR-0001 and the build brief. Reproduced with the CUDA path
+disabled, so it is not provider-fallback noise. The trade-off is not "smaller and
+faster" but **smaller and much slower**:
+
+| | fp32 | int8 |
+|---|---|---|
+| RTF | 0.367 | 1.342 |
+| Resident RAM | 428 MB | 180 MB |
+| Model on disk | 325 MB | 92 MB |
+
+fp32 at 0.367 also beats the published 0.641 on a 4-core Xeon, which is the
+figure ADR-0001 planned against.
+
+### 4.2 Concurrency — fp32
+
+**Shared engine** (one `Arc<Mutex<Session>>`):
+
+| Tasks | RTF | Speedup |
+|---|---|---|
+| 2 | 0.388 | 0.95× |
+| 4 | 0.392 | 0.94× |
+| 8 | 0.399 | 0.92× |
+| 12 | 0.377 | 0.98× |
+
+**One engine per worker:**
+
+| Workers | RTF | Speedup | RSS |
+|---|---|---|---|
+| **2** | **0.269** | **1.37×** | **1027 MB** |
+| 4 | 0.299 | 1.23× | 1785 MB |
+| 8 | 0.271 | 1.35× | 3277 MB |
+
+**Finding — a shared engine cannot parallelise at all.** `KokoroTts` holds
+`model: Arc<Mutex<Session>>`, so concurrent calls serialise regardless of task
+count. Measuring only this shape would have produced a **false no-go on A-3**,
+which is why both shapes were measured.
+
+**Finding — real parallelism plateaus immediately.** Two engines give 1.37×;
+four and eight give no more while costing 1.8–3.3 GB. ONNX Runtime already
+spreads a single inference across cores via intra-op threading, so task-level
+concurrency mostly fragments work that is already parallel. Non-monotonic results
+across worker counts put run-to-run spread at roughly ±10%.
+
+**Finding — `rayon` is the wrong tool.** `kokoro-en` is async and its mutex is a
+tokio mutex. `batch.rs` should use tokio tasks over a small pool of engines, not
+a rayon fan-out over one. This contradicts the stack table in the build brief.
+
+### 4.3 Against the provisional targets
+
+| Metric | Provisional target | Measured | Verdict |
+|---|---|---|---|
+| Batch RTF, parallel | ≤ 0.25 effective | **0.269** (2 engines, ~1 GB) | Just short |
+| Idle RAM, model resident | measure then set | 428 MB fp32 / 180 MB int8 | Ratify 428 MB |
+| Cold start to interactive | ≤ 3 s Linux | not measured — no UI yet | Phase 1 |
+| Single-line preview ~20 words | ≤ 2 s | not measured — see note | Phase 1 |
+
+A 246-character paragraph rendered 16.25 s of audio in 9.99 s, so a ~20-word line
+should sit comfortably inside 2 s, but that is an inference from a longer sample
+rather than a measurement of the stated case.
+
+### 4.4 Bundle size — ADR-0001 check 7
+
+| Component | Size |
+|---|---|
+| Release binary (ONNX Runtime statically linked) | 70.1 MB |
+| fp32 model | 325 MB |
+| int8 model | 92 MB |
+| Voices (6) | 3.0 MB |
+| **Estimated Linux bundle, fp32** | **~400 MB** |
+| **Estimated Linux bundle, int8** | ~165 MB |
+
+Windows: **not measured** — no Windows runner or machine available this phase.
+
+---
+
+## 5. G2P — SRS A-2, ADR-0001 check 4
+
+**FAIL. Aquila-Resolve does not export to ONNX usably. Take the R-2 fallback.**
+
+| Step | Result |
+|---|---|
+| Install with pinned `torch>=1.11,<1.13` | fails — `libtorch_cpu.so: cannot enable executable stack` |
+| Install `--no-deps` with torch 2.14.0+cpu | works; the upstream pin is conservative |
+| Load checkpoint under torch ≥2.6 | needs `weights_only=False` |
+| `torch.onnx.export`, dynamo | fails — no `forward`, only `generate()`, a Python decode loop |
+| `torch.onnx.export`, legacy TorchScript | **exports**, 85 MB |
+| `torch.jit.script` then export | fails — `aten::format` unsupported at opset 17 |
+| **Numerical agreement with PyTorch reference** | **0 / 6 inputs** |
+
+The exported file is the trap: it loads cleanly in ONNX Runtime and looks
+healthy, but tracing bakes the traced sequence length into the encoder's
+self-attention reshapes.
+
+```
+Reshape '/encoder/layers.0/self_attn/Reshape_4'
+  Input shape:{14,1,512}, requested shape:{12,4,128}
+```
+
+`dynamic_axes` makes the input dynamic but does not fix the baked reshapes, and
+output length stays pinned to the trace. Every input whose length differed from
+the trace failed.
+
+Making it work means rewriting attention to be shape-generic, splitting encoder
+and decoder-step into separate graphs, and reimplementing autoregressive decoding
+in Rust — forking an unmaintained 2022 package. Out of scope for v1.0.
+
+**Fallback:** user lexicon → CMUdict → letter-to-sound rules, neural G2P deferred
+to v1.1. It starts from a working base: `kokoro-en` already bundles
+`cmudict-fast` and the Misaki tiers. Reproduction steps in
+`tools/g2p-export/README.md`.
+
+---
+
+## 6. Creator-vocabulary gauntlet
+
+58 terms. **7 auto-detected failures (12%)**, plus 3 of 6 model-number terms
+wrong on inspection — roughly **10/58 (17%) genuine**.
+
+| Term | Category | Output |
+|---|---|---|
+| TikTok | brand | `tˈɪk tˈi ˈoʊ kˈeɪ` |
+| Patreon | brand | `pˈi ɐ tˈiː ˈɑːɹ ˈiːɑːn` |
+| Shopify | brand | `ʃˈɑːp ˈaɪ ˈɛf wˈaɪ` |
+| Spotify | brand | `spˈɑːt ˈaɪ ˈɛf wˈaɪ` |
+| Huberman | name | `hˈʌb ˈiː ˈɑːɹ ˈɛm ɐ ˈɛn` |
+| Kahneman | name | `kˈA ɐ ˈeɪtʃ nˈɛmən` |
+| @creatorhandle | handle | fully letter-spelled |
+| iPhone 16 Pro | model-number | `ˈaɪ pˈi hˈoʊn …` ("I P hone") |
+| DJI Mini 4 | model-number | `dˈi ʤˈA ˌI …` |
+| A7 IV | model-number | `ɐ sˈɛvən ɹˈoʊmən` ("roman") |
+
+**Measurement correction.** The first version judged letter-spelling uniformly
+and reported 34%. That was wrong: FR-1.2 *requires* API, USB and CPU to be
+spelled out, so counting those as failures inflated the rate. Expectation is now
+derived from category.
+
+**What already works, and was not expected to:** currency (`$49.99`), thousands
+separators (`1,250`), dates (`17/09/2026`), ordinals (`3rd`), units (`5km`,
+`3GB`), percentages, multipliers, URLs, email addresses, and all five heteronyms
+passed. Acronym-word terms (NASA, JPEG, SaaS, SCUBA) are correctly spoken rather
+than spelled.
+
+Misaki handles more normalisation than assumed, which **reduces the scope
+`normalize.rs` must cover**. The failures cluster narrowly in proper nouns,
+brands and handles — precisely what a user lexicon addresses.
+
+---
+
+## 7. `kokoro-en` API notes
+
+Read from source (`kokoro-en` v0.1.5), per brief §11.
+
+```rust
+KokoroTts::new<P: AsRef<Path>>(model_path: P, voices_path: P)  // async
+KokoroTts::new_from_bytes(model, voices)                        // async
+KokoroTts::synth(text, voice) -> Result<(Vec<f32>, Duration)>   // async, self-timing
+KokoroTts::stream(voice) -> (SynthSink, SynthStream)
+Voice::new(name).with_speed(f32)
+```
+
+- Output is mono f32 at **24 kHz**. `synth` returns its own elapsed `Duration`.
+- `Voice::with_speed()` covers **FR-4.9** natively.
+- Voices are `<name>.bin` style vectors loaded from a directory.
+- Both `new` parameters share one generic `P`, so they must be the same type.
+- `misaki-lean` is a **no-op feature**: declared `misaki-lean = []` and referenced
+  only in a doc comment, with no `cfg(feature = "misaki-lean")` anywhere in the
+  source. Enabling it does nothing, though the crate docs suggest it.
+- `kokoro-en` pins `ort` with `cuda`, `directml` and `coreml` features
+  **hardcoded, not optional**, and defaults to `KOKORO_ORT_PROVIDER=auto`, which
+  tries CUDA first and prints a raw `ONNXRuntimeError` to stderr when absent.
+  `guards::force_cpu_provider()` pins `cpu`.
+- It writes these lines with `eprintln!`, not `log`, so the Phase 1 GUI must
+  **capture stderr** rather than rely on a log filter.
+
+---
+
+## 8. Assumption outcomes
+
+| ID | Assumption | Outcome |
+|---|---|---|
+| A-1 | `kokoro-en --no-default-features` builds with no espeak | **PASS (Linux).** Windows **not measured** |
+| A-2 | Aquila-Resolve exports to ONNX | **FAIL.** R-2 fallback taken |
+| A-3 | Parallel batch brings RTF meaningfully below single-stream | **PARTIAL.** 1.37× at 2 engines, then flat |
+| A-4 | int8 holds acceptable quality | **Superseded.** int8 is 3.66× slower; ruled out on speed before quality |
+| A-5 | Windows build parity via CI | **NOT MEASURED** — deferred to Phase 1 by decision |
+
+---
+
+## 9. Recommendation: **proceed**, with three changes
+
+The product is viable. fp32 single-stream RTF 0.367 beats the 0.641 ADR-0001
+planned against, and 0.269 effective with two engines is within ~8% of the ≤0.25
+target on a ~1 GB budget.
+
+1. **Ship fp32, not int8.** int8 is 3.66× slower for a 233 MB disk saving. The
+   ADR and brief both assume the opposite and should be amended. If bundle size
+   later forces the issue, revisit — but not for speed.
+2. **Replace the rayon fan-out with tokio tasks over a pool of two engines.**
+   A shared engine cannot parallelise; more than two engines buys nothing and
+   costs GB. Update the §6 architecture and the stack table.
+3. **Carry the C5 guard into production code at Phase 1**, before any G2P call.
+   This is the single highest-severity finding: without it, user script text
+   reaches the process table on any machine with espeak-ng installed.
+
+### Open, carried into Phase 1
+
+- **A-5 Windows build parity** — first CI run closes it.
+- **WTFPL in the shipped binary** (`language-tokenizer`) — product owner call.
+- **Memory on 8 GB hardware.** 428 MB resident plus a second engine plus Tauri's
+  WebView needs validating against NFR-1.7 (≤1.5 GB peak) on real target
+  hardware, not this machine (R-9).
+- **`ort` downloads prebuilt ONNX Runtime at build time** via `ureq` with no SHA
+  pinning we control. Build-only, so C1 is intact, but it weakens the
+  "verifiable by reading the config" story. Pin or vendor at Phase 3.
+- **int8 concurrency sweep** — not measured; int8 was ruled out on single-stream
+  speed.
