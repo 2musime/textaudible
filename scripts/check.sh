@@ -65,6 +65,42 @@ else
     echo "ok"
 fi
 
+# C1 / NFR-3.2 / NFR-3.7: the capabilities manifest must grant no network and
+# no shell permission. This is the check a sceptical user would run: it reads
+# the config rather than trusting the code.
+printf '  %-34s' "capabilities grant no net/shell"
+caps=$(cat src-tauri/capabilities/*.json 2>/dev/null)
+if [ -z "$caps" ]; then
+    echo "SKIPPED (no capabilities yet)"
+elif echo "$caps" | grep -oE '"[a-z-]+:[a-z0-9:-]+"' | grep -qiE '"(http|shell|websocket|upload):'; then
+    echo "FAIL"
+    echo "      network or shell permission granted:"
+    echo "$caps" | grep -oE '"[a-z-]+:[a-z0-9:-]+"' | grep -iE '"(http|shell|websocket|upload):' | sed 's/^/      /'
+    fail=1
+else
+    echo "ok"
+fi
+
+# NFR-3.6: no remote asset in the built frontend. Checks source and, when
+# present, the production bundle.
+printf '  %-34s' "frontend loads no remote asset"
+remote=$(grep -rInE '(https?:)?//[a-z0-9.-]+\.(com|net|org|io|dev)/'              --include=*.html --include=*.css --include=*.tsx --include=*.ts              index.html src dist 2>/dev/null          | grep -viE 'schema\.tauri\.app|^\s*//|\*' || true)
+if [ -n "$remote" ]; then
+    echo "FAIL"; echo "$remote" | sed 's/^/      /' | head -5; fail=1
+else
+    echo "ok"
+fi
+
+# C1: no network-capable crate in the RUNTIME dependency tree. Build-time
+# fetching (ort downloading ONNX Runtime) is permitted by SRS C-3.
+printf '  %-34s' "no network crate at runtime"
+if cargo tree -p textaudible -e normal 2>/dev/null \
+     | grep -qiE '\b(reqwest|ureq|hyper|curl|isahc|attohttpc)\b'; then
+    echo "FAIL"; echo "      a network-capable crate ships in the binary"; fail=1
+else
+    echo "ok"
+fi
+
 # C5: no user text in logs or temp files. Guards against a regression where the
 # espeak subprocess path is reopened.
 printf '  %-34s' "C5 espeak guard present"
