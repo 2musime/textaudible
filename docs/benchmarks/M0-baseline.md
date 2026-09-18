@@ -169,13 +169,32 @@ a rayon fan-out over one. This contradicts the stack table in the build brief.
 | Metric | Provisional target | Measured | Verdict |
 |---|---|---|---|
 | Batch RTF, parallel | ≤ 0.25 effective | **0.269** (2 engines, ~1 GB) | Just short |
-| Idle RAM, model resident | measure then set | 428 MB fp32 / 180 MB int8 | Ratify 428 MB |
-| Cold start to interactive | ≤ 3 s Linux | not measured — no UI yet | Phase 1 |
-| Single-line preview ~20 words | ≤ 2 s | not measured — see note | Phase 1 |
+| Idle RAM, model resident | measure then set | 428 MB engine alone; **603 MB** whole app (release) | Ratify 603 MB |
+| Cold start to interactive | ≤ 3 s Linux | **0.78 s** (release, Phase 1) | **PASS** |
+| Single-line preview ~20 words | ≤ 2 s | not measured — see note | Phase 2 |
 
 A 246-character paragraph rendered 16.25 s of audio in 9.99 s, so a ~20-word line
 should sit comfortably inside 2 s, but that is an inference from a longer sample
 rather than a measurement of the stated case.
+
+### 4.3.1 Phase 1 addendum — measured on the release app
+
+Taken after the Tauri shell existed, on the same machine, system idle.
+
+| Metric | Measured |
+|---|---|
+| Release binary (ONNX Runtime statically linked) | 81.1 MB |
+| Cold start to engine resident | 0.78 s |
+| Idle resident, whole app with model | 603 MB |
+| Debug-build equivalent, for reference | 592 MB |
+
+The window paints before the engine finishes loading, so user-perceived
+interactivity is earlier than 0.78 s. NFR-1.3 (≤ 3 s Linux) passes with room.
+
+**Bearing on Phase 2:** a second engine adds ~428 MB, giving ~1031 MB against
+the NFR-1.7 budget of 1.5 GB peak for a 50-line render. A two-engine pool is
+therefore viable, which is the configuration M0 §4.2 found optimal (1.37×; four
+and eight engines buy nothing). R-9 still applies — this is a 15 GiB machine.
 
 ### 4.4 Bundle size — ADR-0001 check 7
 
