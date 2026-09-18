@@ -18,7 +18,7 @@
 
 ## Context
 
-TextAudible requires a neural text-to-speech engine that runs entirely offline on Windows and Linux x86_64, invoked from a Tauri v2 Rust backend, on 8 GB laptops with no GPU, and — because the product will be sold — free of copyleft and non-commercial licence terms.
+Textaudible requires a neural text-to-speech engine that runs entirely offline on Windows and Linux x86_64, invoked from a Tauri v2 Rust backend, on 8 GB laptops with no GPU, and — because the product will be sold — free of copyleft and non-commercial licence terms.
 
 Three constraints interact, and they are not independent:
 
@@ -159,7 +159,7 @@ Fastest of all measured options (8–9× real time) and MIT-licensed. Rejected o
 
 ### Negative
 
-- **TextAudible is a render tool, not a live-preview tool.** At RTF 0.641, a 13-minute script takes roughly 8.5 minutes single-stream. The UX must separate fast single-line preview from a background batch render with progress and cancel, and must never imply instant synthesis.
+- **Textaudible is a render tool, not a live-preview tool.** At RTF 0.641, a 13-minute script takes roughly 8.5 minutes single-stream. The UX must separate fast single-line preview from a background batch render with progress and cancel, and must never imply instant synthesis.
 - Parallel batch throughput is unmeasured. No published benchmark covers it, because no one has built the tool. This is both the largest risk and the clearest opportunity.
 - Two thin dependencies (`kokoro-en`, Aquila-Resolve ONNX export) require reading source rather than relying on documentation.
 - Expressive range is limited to one steady narration register. Not fixable within the CPU constraint.

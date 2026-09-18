@@ -1,4 +1,4 @@
-# TextAudible
+# Textaudible
 
 Offline text-to-speech for content creators. Turns written scripts into spoken
 audio entirely on your own machine.
@@ -17,7 +17,7 @@ Never: cloud synthesis, telemetry, user accounts.
 
 ## What it does not do
 
-TextAudible does not compete on expressive range. The engine produces one
+Textaudible does not compete on expressive range. The engine produces one
 register — steady, professional narration. It does not do emotion on demand,
 character voices, or dramatic delivery. Closing that gap needs a 350M+
 parameter autoregressive model, which is not viable on CPU.

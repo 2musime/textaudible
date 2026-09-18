@@ -1,4 +1,4 @@
-# TextAudible — Build Prompt
+# Textaudible — Build Prompt
 
 | | |
 |---|---|
@@ -13,7 +13,7 @@
 
 ## 1. Role
 
-Build TextAudible, an offline text-to-speech desktop application, in small,
+Build Textaudible, an offline text-to-speech desktop application, in small,
 reviewable increments. Where a decision is ambiguous, state the options and a
 recommendation, then ask. Push back when the brief is wrong.
 

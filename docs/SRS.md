@@ -1,4 +1,4 @@
-# TextAudible — Software Requirements Specification
+# Textaudible — Software Requirements Specification
 
 | | |
 |---|---|
@@ -16,7 +16,7 @@
 
 ### 1.1 Purpose
 
-TextAudible converts written scripts into spoken audio entirely on the user's own machine, with no network dependency and no third-party processing of input text. This document defines the requirements against which the software will be built, tested, and accepted.
+Textaudible converts written scripts into spoken audio entirely on the user's own machine, with no network dependency and no third-party processing of input text. This document defines the requirements against which the software will be built, tested, and accepted.
 
 ### 1.2 Scope
 
@@ -30,7 +30,7 @@ macOS was evaluated and rejected: it requires a Mac build machine, a paid Apple 
 
 ### 1.3 Product positioning
 
-TextAudible does not compete on expressive range. The engine produces one register: steady, professional narration. It does not do emotion on demand, emphasis control, character voices, or dramatic delivery. Closing that gap requires a 350M+ parameter autoregressive model, which is not viable on CPU.
+Textaudible does not compete on expressive range. The engine produces one register: steady, professional narration. It does not do emotion on demand, emphasis control, character voices, or dramatic delivery. Closing that gap requires a 350M+ parameter autoregressive model, which is not viable on CPU.
 
 It competes on three things cloud TTS cannot offer:
 
@@ -169,7 +169,7 @@ FR-2.8 is a product requirement, not a technical nicety: a creator re-rendering 
 | FR-4.10 | The system shall display a waveform preview with scrubbing | C | Manual test |
 | FR-4.11 | The system shall support resuming an interrupted render | C | Integration test |
 
-FR-4.9 is how the product compensates for limited expressive range. Cloud services offer more expression with less control; TextAudible offers less expression with full control.
+FR-4.9 is how the product compensates for limited expressive range. Cloud services offer more expression with less control; Textaudible offers less expression with full control.
 
 ### 3.5 Deferred
 
@@ -329,4 +329,4 @@ NFR-3.1 and NFR-3.2 exist because "your scripts never leave your machine" is a p
 3. Which Kokoro voices ship in v1.0, and is the licence manifest complete? (NFR-5.5)
 4. Is int8 or fp32 the shipping precision? (A-4)
 5. What is the distribution and upgrade channel, given no auto-update? (NFR-6.7)
-6. Is TextAudible a Sokrab product or personally owned? `LICENSE.md` is a proprietary single-user EULA, © 2026 David TUMUSIME, which answers this in practice as a personally-owned commercial product. Confirmation still required, since it sets the release model.
+6. Is Textaudible a Sokrab product or personally owned? `LICENSE.md` is a proprietary single-user EULA, © 2026 David TUMUSIME, which answers this in practice as a personally-owned commercial product. Confirmation still required, since it sets the release model.

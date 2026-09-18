@@ -118,7 +118,7 @@ export default function App() {
   return (
     <main className="app">
       <header className="header">
-        <h1>TextAudible</h1>
+        <h1>Textaudible</h1>
         <p className="tagline">
           Offline text-to-speech. Nothing you type leaves this machine.
         </p>
