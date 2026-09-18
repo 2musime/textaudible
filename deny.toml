@@ -51,10 +51,11 @@ confidence-threshold = 0.9
 # Fail on any crate whose licence cannot be determined, rather than skipping it.
 unused-allowed-license = "allow"
 
-[[licenses.exceptions]]
-# Workspace crates are proprietary and not published.
-name = "spike"
-allow = ["LicenseRef-Proprietary"]
+# Our own crates are proprietary and carry `publish = false`. Skip them rather
+# than listing each by name, so adding a workspace member does not break the
+# gate. Third-party crates are still checked in full.
+[licenses.private]
+ignore = true
 
 [bans]
 multiple-versions = "allow"

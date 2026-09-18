@@ -1,7 +1,7 @@
 # Root workspace. `src-tauri` joins as a member at Phase 1.
 [workspace]
 resolver = "2"
-members = ["spike"]
+members = ["spike", "src-tauri"]
 
 [workspace.package]
 edition = "2024"
