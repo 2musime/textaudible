@@ -44,7 +44,9 @@ fi
 # "licenses ok" with espeak in the tree. Asserting on crate NAMES is what
 # actually catches the regression.
 printf '  %-34s' "no espeak / piper in tree"
-if cargo tree --workspace --all-features 2>/dev/null | grep -iqE 'espeak|piper-phonemize'; then
+# grep -c, not grep -q: see the note on pipefail and SIGPIPE below.
+espeak_hits=$(cargo tree --workspace --all-features 2>/dev/null | grep -ciE 'espeak|piper-phonemize' || true)
+if [ "${espeak_hits:-0}" != "0" ]; then
     echo "FAIL"
     echo "      GPL phonemiser present. kokoro-en must use --no-default-features."
     cargo tree --workspace --all-features 2>/dev/null | grep -iE 'espeak|piper-phonemize' | sed 's/^/      /'
@@ -144,19 +146,26 @@ else
 fi
 
 # A release binary built with plain `cargo build --release` does NOT embed the
-# frontend: Tauri only bundles it through its own CLI, and the binary silently
-# falls back to the dev server, showing "Connection refused" instead of the UI.
+# frontend: Tauri bundles it only through its own CLI, and the binary then falls
+# back to the dev server, showing "Connection refused" instead of the interface.
 # Build with `npm run tauri build`.
+#
+# Detected by looking for the built asset keys. Checking for the dev URL does
+# NOT work: tauri embeds the whole config, devUrl included, in every build.
 printf '  %-34s' "release binary embeds frontend"
 bin=target/release/textaudible-app
+asset=$(ls dist/assets/*.js 2>/dev/null | head -1)
 if [ ! -f "$bin" ]; then
     echo "SKIPPED (not built)"
-elif strings "$bin" 2>/dev/null | grep -q "127.0.0.1:1420"; then
-    echo "FAIL"
-    echo "      binary points at the dev server; rebuild with: npm run tauri build"
-    fail=1
-else
+elif [ -z "$asset" ]; then
+    echo "SKIPPED (no dist build to compare)"
+elif [ "$(strings "$bin" 2>/dev/null | grep -cF "/assets/$(basename "$asset")" || true)" != "0" ]; then
     echo "ok"
+else
+    echo "FAIL"
+    echo "      binary does not carry the current frontend."
+    echo "      rebuild with: npm run tauri build"
+    fail=1
 fi
 
 # C5: no user text in logs or temp files. Guards against a regression where the
