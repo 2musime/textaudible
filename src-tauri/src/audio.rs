@@ -105,10 +105,10 @@ pub fn resolve_export_path(export_dir: &Path, name: &str) -> Result<PathBuf, Aud
     // path must still sit beneath it.
     if let Ok(real_dir) = export_dir.canonicalize() {
         let parent = joined.parent().unwrap_or(&joined);
-        if let Ok(real_parent) = parent.canonicalize() {
-            if !real_parent.starts_with(&real_dir) {
-                return Err(AudioError::PathEscapesExportDir { path: joined });
-            }
+        if let Ok(real_parent) = parent.canonicalize()
+            && !real_parent.starts_with(&real_dir)
+        {
+            return Err(AudioError::PathEscapesExportDir { path: joined });
         }
     }
 
