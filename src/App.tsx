@@ -49,10 +49,11 @@ export default function App() {
   return (
     <main className="app">
       <header className="header">
-        <h1>Textaudible</h1>
-        <p className="tagline">
-          Turn writing into speech. Nothing you type leaves this machine.
-        </p>
+        <div className="header-row">
+          <h1>Textaudible</h1>
+          <span className="offline">Offline, nothing leaves this machine</span>
+        </div>
+        <p className="tagline">Turn writing into speech.</p>
       </header>
 
       {!ready && (
@@ -69,9 +70,8 @@ export default function App() {
         ready={ready}
         exportDir={exportDir}
         onChooseFolder={chooseFolder}
+        railExtra={<Lexicon voice={voice} ready={ready} />}
       />
-
-      <Lexicon voice={voice} ready={ready} />
     </main>
   );
 }
