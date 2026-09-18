@@ -1,4 +1,4 @@
-# C1 Network Evidence — Zero Network, Verified
+# C1 Network Evidence: Zero Network, Verified
 
 | | |
 |---|---|
@@ -35,7 +35,7 @@ user can repeat this without trusting us with a privileged command.
 
 Machine: Intel Core i7-1255U, 15 GiB, Fedora 44, kernel 7.2.5. Build: release.
 
-### 1. Control — the namespace really does isolate
+### 1. Control: the namespace really does isolate
 
 Establishing this first, because if the namespace leaked, everything after it
 would prove nothing.
@@ -54,7 +54,7 @@ Interfaces visible to the application:
 lo               DOWN
 ```
 
-### 2. Synthesis, headless — 94 tests, all passing with no network
+### 2. Synthesis, headless: 94 tests, all passing with no network
 
 The whole suite runs inside the namespace. It includes the paths that matter:
 
@@ -82,7 +82,7 @@ The release binary launches inside the namespace and is still running after
 would stall or error here; NFR-3.6 (system fonts only, no webfonts) is what
 makes this pass.
 
-### 4. Static verification — readable, not inferred
+### 4. Static verification: readable, not inferred
 
 C1 requires that a user can verify this by reading configuration rather than
 trusting behaviour. `src-tauri/capabilities/default.json` grants:
@@ -164,7 +164,7 @@ The application therefore statically links a 110 MB CUDA/TensorRT-enabled
 ONNX Runtime rather than the CPU-only build it needs, and four NVIDIA provider
 shared objects are symlinked into `target/release`.
 
-**The deb and rpm do not contain them** — verified with `dpkg-deb -c` and
+**The deb and rpm do not contain them**, verified with `dpkg-deb -c` and
 `rpm -qlp`. Nothing non-permissive has shipped. But it is a C2 exposure sitting
 one bundler-configuration change away, and it is tracked as its own Phase 3
 item.
