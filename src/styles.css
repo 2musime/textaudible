@@ -147,3 +147,38 @@ button.link {
   cursor: pointer;
 }
 button.link:hover { color: var(--danger); }
+
+.studio {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.studio h2 { margin: 0; font-size: 17px; }
+.script { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; }
+
+.checkbox { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.checkbox input { accent-color: var(--accent); }
+
+.progress { display: flex; align-items: center; gap: 12px; }
+.bar { flex: 1; height: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.fill { height: 100%; background: var(--accent); transition: width 120ms linear; }
+
+.outcomes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
+.outcome {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 6px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 13px;
+}
+.outcome .idx { color: var(--muted); font-family: ui-monospace, monospace; }
+.outcome .text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.outcome .state { color: var(--muted); font-size: 12px; }
+.outcome.failed { border-color: #4a2b2b; }
+.outcome.failed .state { color: var(--danger); }
+.outcome.written .state { color: var(--accent); }

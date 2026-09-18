@@ -1,6 +1,7 @@
 // Typed wrappers over the Tauri command surface. The frontend holds no shell
 // and no network permission; these are its only route to the backend.
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 export interface EngineStatus {
   ready: boolean;
@@ -78,4 +79,54 @@ export function previewPronunciation(
   voice: string,
 ): Promise<PreviewResult> {
   return invoke<PreviewResult>("preview_pronunciation", { respelling, voice });
+}
+
+// --- Batch rendering ---
+
+export interface LineSpec {
+  text: string;
+  speed: number;
+  pause_after_ms: number;
+}
+
+export type LineOutcome =
+  | { kind: "written"; path: string; cached: boolean }
+  | { kind: "skipped"; reason: string }
+  | { kind: "failed"; error: string }
+  | { kind: "cancelled" };
+
+export type RenderProgress =
+  | { event: "started"; total: number }
+  | { event: "line"; index: number; outcome: LineOutcome }
+  | {
+      event: "finished";
+      written: number;
+      failed: number;
+      skipped: number;
+      cancelled: boolean;
+    };
+
+export function renderScript(args: {
+  lines: LineSpec[];
+  voice: string;
+  exportDir: string;
+  overwrite: boolean;
+}): Promise<LineOutcome[]> {
+  return invoke<LineOutcome[]>("render_script", {
+    lines: args.lines,
+    voice: args.voice,
+    exportDir: args.exportDir,
+    overwrite: args.overwrite,
+  });
+}
+
+export function cancelRender(): Promise<void> {
+  return invoke<void>("cancel_render");
+}
+
+/** Progress is pushed, not polled, so a long render never blocks the UI. */
+export function onRenderProgress(
+  handler: (p: RenderProgress) => void,
+): Promise<() => void> {
+  return listen<RenderProgress>("render:progress", (e) => handler(e.payload));
 }

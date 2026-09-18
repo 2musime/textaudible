@@ -101,6 +101,24 @@ else
     echo "ok"
 fi
 
+# C5 / NFR-3.5: kokoro-en prints the user's script text and phonemes to stderr
+# in synthesizer.rs, guarded by #[cfg(debug_assertions)]. Release builds are
+# therefore clean (verified empirically: zero occurrences). If an upstream
+# version drops that guard, shipped builds would write user text to stderr, so
+# assert the guard is still there.
+printf '  %-34s' "upstream logs text debug-only"
+kok=$(find "${CARGO_HOME:-$HOME/.cargo}/registry/src" -maxdepth 2 -type d -name 'kokoro-en-*' 2>/dev/null | head -1)
+if [ -z "$kok" ]; then
+    echo "SKIPPED (kokoro-en source not vendored)"
+elif grep -B2 'kokoro g2p | voice=' "$kok/src/synthesizer.rs" 2>/dev/null | grep -q 'cfg(debug_assertions)'; then
+    echo "ok"
+else
+    echo "FAIL"
+    echo "      kokoro-en may now log user text in release builds (C5, NFR-3.5)."
+    echo "      Re-check $kok/src/synthesizer.rs before shipping."
+    fail=1
+fi
+
 # C5: no user text in logs or temp files. Guards against a regression where the
 # espeak subprocess path is reopened.
 printf '  %-34s' "C5 espeak guard present"
