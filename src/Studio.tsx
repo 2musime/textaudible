@@ -1,33 +1,44 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  renderScript,
   cancelRender,
   onRenderProgress,
+  previewLine,
+  renderScript,
+  wavToUrl,
   type LineOutcome,
   type LineSpec,
 } from "./api";
 
 /**
- * Multi-line script workspace (FR-4.1, FR-4.5 to FR-4.9).
+ * The workspace: write, hear one line, render the lot.
  *
- * Rendering is a background job with per-line progress and a cancel button,
- * never a button that eventually returns. At the measured RTF of 0.367 a long
- * script takes minutes, so nothing here implies it is instant (NFR-2.3).
+ * One editor, not two. An earlier version had a separate single line box for
+ * preview and a script box for rendering, which meant copying text between
+ * them. Nobody writes that way, so Preview now acts on the line the cursor is
+ * in.
  */
 export default function Studio({
+  voices,
   voice,
-  exportDir,
+  onVoiceChange,
   ready,
+  exportDir,
+  onChooseFolder,
 }: {
+  voices: string[];
   voice: string;
-  exportDir: string | null;
+  onVoiceChange: (v: string) => void;
   ready: boolean;
+  exportDir: string | null;
+  onChooseFolder: () => void;
 }) {
   const [script, setScript] = useState("");
   const [speed, setSpeed] = useState(1.0);
   const [pauseMs, setPauseMs] = useState(0);
   const [overwrite, setOverwrite] = useState(false);
+  const [caret, setCaret] = useState(0);
 
+  const [previewing, setPreviewing] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [done, setDone] = useState(0);
   const [total, setTotal] = useState(0);
@@ -35,6 +46,9 @@ export default function Studio({
   const [summary, setSummary] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [timing, setTiming] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const unlisten = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -43,14 +57,15 @@ export default function Studio({
         setTotal(p.total);
         setDone(0);
         setOutcomes({});
+        setSummary(null);
       } else if (p.event === "line") {
         setDone((d) => d + 1);
         setOutcomes((o) => ({ ...o, [p.index]: p.outcome }));
       } else {
-        const bits = [`${p.written} written`];
+        const bits = [`${p.written} file${p.written === 1 ? "" : "s"} written`];
         if (p.failed) bits.push(`${p.failed} failed`);
         if (p.skipped) bits.push(`${p.skipped} skipped`);
-        if (p.cancelled) bits.push("cancelled");
+        if (p.cancelled) bits.push("stopped early");
         setSummary(bits.join(", "));
       }
     }).then((fn) => {
@@ -59,24 +74,72 @@ export default function Studio({
     return () => unlisten.current?.();
   }, []);
 
-  const lines = script.split("\n");
-  const nonEmpty = lines.filter((l) => l.trim()).length;
+  useEffect(() => {
+    return () => {
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+    };
+  }, [audioUrl]);
 
-  async function onRender() {
+  const lines = useMemo(() => script.split("\n"), [script]);
+  const spoken = lines.filter((l) => l.trim());
+
+  // Which line the cursor sits in, so Preview has an obvious target.
+  const caretLine = useMemo(() => {
+    const before = script.slice(0, caret);
+    return before.split("\n").length - 1;
+  }, [script, caret]);
+  const currentLine = lines[caretLine] ?? "";
+
+  /**
+   * Rough render time from our own measurements: speech runs near 14
+   * characters per second of audio, and the measured effective RTF is 0.565.
+   * Deliberately vague wording, because a wrong precise number is worse than
+   * an honest approximation.
+   */
+  const estimate = useMemo(() => {
+    const chars = spoken.join(" ").length;
+    if (chars === 0) return null;
+    const seconds = Math.max(1, Math.round((chars / 14) * 0.565));
+    if (seconds < 60) return `about ${seconds} seconds`;
+    const mins = Math.round(seconds / 60);
+    return `about ${mins} minute${mins === 1 ? "" : "s"}`;
+  }, [spoken]);
+
+  const busy = previewing || rendering;
+
+  async function doPreview() {
+    if (!currentLine.trim() || !ready || busy) return;
+    setPreviewing(true);
+    setError(null);
+    try {
+      const r = await previewLine(currentLine, voice, speed);
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      const url = wavToUrl(r.wav);
+      setAudioUrl(url);
+      setTiming(
+        `${r.duration_secs.toFixed(1)}s of audio, made in ${r.elapsed_secs.toFixed(1)}s`,
+      );
+      setTimeout(() => void audioRef.current?.play().catch(() => {}), 0);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setPreviewing(false);
+    }
+  }
+
+  async function doRender() {
     if (!exportDir) {
-      setError("Choose an export folder first.");
+      setError("Choose a folder to save into first.");
       return;
     }
     setError(null);
     setSummary(null);
     setRendering(true);
-
     const specs: LineSpec[] = lines.map((text) => ({
       text,
       speed,
       pause_after_ms: pauseMs,
     }));
-
     try {
       await renderScript({ lines: specs, voice, exportDir, overwrite });
     } catch (e) {
@@ -86,30 +149,76 @@ export default function Studio({
     }
   }
 
+  function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+      e.preventDefault();
+      void doPreview();
+    }
+  }
+
+  // Say why an action is unavailable rather than showing a dead grey button.
+  const previewWhy = !ready
+    ? "waiting for the voice engine"
+    : !currentLine.trim()
+      ? "put the cursor on a line with words in it"
+      : null;
+  const renderWhy = !ready
+    ? "waiting for the voice engine"
+    : spoken.length === 0
+      ? "write a line first"
+      : !exportDir
+        ? "choose a folder to save into"
+        : null;
+
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+  const remaining = total > 0 && done > 0 ? total - done : null;
 
   return (
-    <section className="studio">
-      <h2>Script</h2>
-      <p className="hint">
-        One line per row. Each becomes its own WAV file, numbered in order.
-        Rendering a long script takes several minutes. You can cancel at any
-        point.
-      </p>
+    <section className="section">
+      <div className="section-head">
+        <h2>Script</h2>
+        <span className="section-meta">
+          {spoken.length === 0
+            ? "no lines yet"
+            : `${spoken.length} line${spoken.length === 1 ? "" : "s"}${estimate ? `, ${estimate}` : ""}`}
+        </span>
+      </div>
 
       <textarea
         className="script"
         value={script}
-        onChange={(e) => setScript(e.target.value)}
-        placeholder={"Your first line.\nYour second line.\nAnd so on."}
-        rows={10}
+        onChange={(e) => {
+          setScript(e.target.value);
+          setCaret(e.target.selectionStart);
+        }}
+        onKeyUp={(e) => setCaret(e.currentTarget.selectionStart)}
+        onClick={(e) => setCaret(e.currentTarget.selectionStart)}
+        onKeyDown={onKeyDown}
+        placeholder={"One line per row.\nEach line becomes its own audio file."}
         spellCheck
         disabled={rendering}
       />
 
-      <div className="row">
+      <div className="controls">
+        <label className="field" style={{ flex: "0 0 40%" }}>
+          <span className="label">Voice</span>
+          <select
+            value={voice}
+            onChange={(e) => onVoiceChange(e.target.value)}
+            disabled={!ready || rendering}
+          >
+            {voices.map((v) => (
+              <option key={v} value={v}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </label>
+
         <label className="field">
-          <span className="label">Speed: {speed.toFixed(2)}x</span>
+          <span className="label">
+            Speed <b>{speed.toFixed(2)}x</b>
+          </span>
           <input
             type="range"
             min={0.5}
@@ -120,8 +229,11 @@ export default function Studio({
             disabled={rendering}
           />
         </label>
+
         <label className="field">
-          <span className="label">Pause after each line: {pauseMs} ms</span>
+          <span className="label">
+            Gap after each line <b>{(pauseMs / 1000).toFixed(2)}s</b>
+          </span>
           <input
             type="range"
             min={0}
@@ -134,6 +246,31 @@ export default function Studio({
         </label>
       </div>
 
+      <div className="actions">
+        <button onClick={doPreview} disabled={Boolean(previewWhy) || busy}>
+          {previewing ? "Listening..." : `Hear line ${caretLine + 1}`}
+        </button>
+        <kbd>Ctrl + Enter</kbd>
+        {previewWhy && <span className="why">{previewWhy}</span>}
+      </div>
+
+      {audioUrl && (
+        <div className="player">
+          <audio ref={audioRef} controls src={audioUrl} />
+          {timing && <p className="timing">{timing}</p>}
+        </div>
+      )}
+
+      <div className="export">
+        <span className="label">Saving to</span>
+        <span className={exportDir ? "path" : "path unset"}>
+          {exportDir ?? "no folder chosen yet"}
+        </span>
+        <button onClick={onChooseFolder} disabled={rendering}>
+          {exportDir ? "Change" : "Choose"}
+        </button>
+      </div>
+
       <label className="checkbox">
         <input
           type="checkbox"
@@ -141,34 +278,42 @@ export default function Studio({
           onChange={(e) => setOverwrite(e.target.checked)}
           disabled={rendering}
         />
-        <span>Replace files that already exist</span>
+        <span>Replace files that are already there</span>
       </label>
 
       <div className="actions">
         <button
           className="primary"
-          onClick={onRender}
-          disabled={!ready || nonEmpty === 0 || rendering}
+          onClick={doRender}
+          disabled={Boolean(renderWhy) || busy}
         >
-          {rendering ? "Rendering…" : `Render ${nonEmpty} line${nonEmpty === 1 ? "" : "s"}`}
+          {rendering
+            ? "Making audio..."
+            : spoken.length === 0
+              ? "Make audio files"
+              : spoken.length === 1
+                ? "Make 1 audio file"
+                : `Make ${spoken.length} audio files`}
         </button>
-        {rendering && (
-          <button onClick={() => void cancelRender()}>Cancel</button>
-        )}
+        {rendering && <button onClick={() => void cancelRender()}>Stop</button>}
+        {renderWhy && !rendering && <span className="why">{renderWhy}</span>}
       </div>
 
-      {total > 0 && (
+      {rendering && total > 0 && (
         <div className="progress">
           <div className="bar">
             <div className="fill" style={{ width: `${pct}%` }} />
           </div>
-          <span className="timing">
-            {done} of {total} lines
-          </span>
+          <div className="progress-meta">
+            <span>
+              {done} of {total}
+            </span>
+            <span>{remaining ? `${remaining} to go` : "starting"}</span>
+          </div>
         </div>
       )}
 
-      {summary && <p className="message">{summary}</p>}
+      {summary && <p className="message done">{summary}</p>}
       {error && <pre className="message error">{error}</pre>}
 
       {Object.keys(outcomes).length > 0 && (
@@ -176,21 +321,21 @@ export default function Studio({
           {lines.map((text, i) => {
             const o = outcomes[i];
             if (!o) return null;
+            const state =
+              o.kind === "written"
+                ? o.cached
+                  ? "unchanged"
+                  : "saved"
+                : o.kind === "failed"
+                  ? o.error.split("\n")[0]
+                  : o.kind === "skipped"
+                    ? o.reason.toLowerCase()
+                    : "stopped";
             return (
               <li key={i} className={`outcome ${o.kind}`}>
                 <span className="idx">{String(i + 1).padStart(3, "0")}</span>
-                <span className="text">{text || <em>blank</em>}</span>
-                <span className="state">
-                  {o.kind === "written"
-                    ? o.cached
-                      ? "unchanged"
-                      : "written"
-                    : o.kind === "failed"
-                      ? o.error.split("\n")[0]
-                      : o.kind === "skipped"
-                        ? o.reason
-                        : "cancelled"}
-                </span>
+                <span className="text">{text || "blank line"}</span>
+                <span className="state">{state}</span>
               </li>
             );
           })}

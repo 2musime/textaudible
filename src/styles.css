@@ -1,24 +1,35 @@
-/* Light theme, minimal, high contrast.
-   No webfont: NFR-3.6 forbids remote assets, so the stack is system fonts
-   only. Text uses the platform UI face; timings, line numbers and the script
-   editor use a monospace face so figures align and a script reads like a
-   script. */
+/* Light, minimal, high contrast.
+   No webfont: NFR-3.6 forbids remote assets, so system stacks only. Sans for
+   interface text; monospace for the script, timings, counts and paths, so a
+   script reads like a script and figures line up. */
 :root {
   --bg: #ffffff;
-  --surface: #f7f8f9;
-  --line: #e2e5e9;
-  --line-strong: #cdd2d9;
-  --ink: #16181d;
-  --ink-soft: #5b626e;
+  --surface: #f6f7f9;
+  --surface-sunk: #eef0f3;
+  --line: #e4e7eb;
+  --line-strong: #c9cfd7;
+  --ink: #14161a;
+  --ink-soft: #5a616d;
+  --ink-faint: #868d99;
+
   --accent: #1f6feb;
+  --accent-hover: #1a5fcc;
+  --accent-active: #1750ad;
+  --accent-wash: #eef4fe;
   --accent-ink: #ffffff;
+
   --danger: #b4232c;
-  --ok: #1a7f4b;
+  --danger-wash: #fdf4f4;
+  --danger-line: #f0cbcd;
+  --ok: #17753f;
 
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas,
     "Liberation Mono", monospace;
+
+  --radius: 7px;
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
 
   font-family: var(--sans);
   color-scheme: light;
@@ -35,62 +46,74 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Nothing here is a document to select and copy, except the script itself. */
+body, button, .label { user-select: none; }
+textarea, input, .path, .outcome .text { user-select: text; }
+
 .app {
-  max-width: 720px;
+  max-width: 680px;
   margin: 0 auto;
-  padding: 40px 24px 64px;
+  padding: 36px 24px 72px;
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 8px;
 }
 
 /* --- Header --- */
 
+.header { margin-bottom: 14px; }
 .header h1 {
   margin: 0;
-  font-size: 22px;
+  font-size: 19px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.012em;
 }
 .tagline {
-  margin: 4px 0 0;
+  margin: 3px 0 0;
   color: var(--ink-soft);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 /* --- Sections --- */
 
-.studio,
-.lexicon {
+.section {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding-top: 28px;
+  gap: 12px;
+  padding: 20px 0;
   border-top: 1px solid var(--line);
 }
-.studio h2,
-.lexicon h2 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
-.hint {
+.section-head h2 {
   margin: 0;
-  color: var(--ink-soft);
   font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
 }
+.section-meta {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+.hint { margin: 0; color: var(--ink-soft); font-size: 13px; }
 .hint em { font-style: normal; color: var(--ink); font-weight: 500; }
 .hint strong { font-weight: 600; }
 
-/* --- Form controls --- */
+/* --- Fields --- */
 
 .field { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
 .label {
   font-size: 12px;
   font-weight: 500;
   color: var(--ink-soft);
-  letter-spacing: 0.01em;
 }
+.label b { font-family: var(--mono); font-weight: 500; color: var(--ink); }
 
 textarea,
 select,
@@ -101,32 +124,48 @@ input[type="text"],
   color: var(--ink);
   background: var(--bg);
   border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  padding: 9px 11px;
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  transition: border-color 120ms var(--ease), box-shadow 120ms var(--ease);
 }
 textarea { resize: vertical; }
-.script { font-family: var(--mono); font-size: 13px; line-height: 1.7; }
+textarea::placeholder, input::placeholder { color: var(--ink-faint); }
+
+.script {
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.75;
+  min-height: 190px;
+}
+
+textarea:hover:not(:disabled),
+select:hover:not(:disabled),
+input:hover:not(:disabled) { border-color: var(--ink-faint); }
 
 textarea:focus,
 select:focus,
-input:focus,
-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+input:focus {
+  outline: none;
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-wash);
 }
 textarea:disabled, input:disabled, select:disabled {
   background: var(--surface);
-  color: var(--ink-soft);
+  color: var(--ink-faint);
+  cursor: not-allowed;
 }
+
+select { cursor: pointer; }
 
 input[type="range"] {
   width: 100%;
   padding: 0;
   accent-color: var(--accent);
+  cursor: pointer;
 }
 
-.row { display: flex; gap: 16px; align-items: flex-end; }
+.row { display: flex; gap: 14px; align-items: flex-end; }
+.controls { display: flex; gap: 14px; align-items: flex-end; }
 
 .checkbox {
   display: flex;
@@ -134,25 +173,39 @@ input[type="range"] {
   gap: 8px;
   font-size: 13px;
   color: var(--ink-soft);
+  cursor: pointer;
 }
-.checkbox input { accent-color: var(--accent); width: auto; }
+.checkbox input { accent-color: var(--accent); width: auto; cursor: pointer; }
 
-/* --- Buttons --- */
+/* --- Buttons ---
+   Hover darkens and lifts. Brightening a saturated button reads as fading
+   out, which is the opposite of the affordance we want. */
 
-.actions { display: flex; gap: 8px; }
+.actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 button {
   font: inherit;
   font-size: 14px;
-  padding: 9px 16px;
-  border-radius: 6px;
+  padding: 9px 15px;
+  border-radius: var(--radius);
   border: 1px solid var(--line-strong);
   background: var(--bg);
   color: var(--ink);
   cursor: pointer;
+  transition: background 120ms var(--ease), border-color 120ms var(--ease),
+    transform 80ms var(--ease), box-shadow 120ms var(--ease);
 }
-button:hover:not(:disabled) { background: var(--surface); }
-button:disabled { opacity: 0.45; cursor: not-allowed; }
+button:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: var(--ink-faint);
+}
+button:active:not(:disabled) { transform: translateY(1px); }
+button:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-wash);
+}
+button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 button.primary {
   background: var(--accent);
@@ -160,23 +213,66 @@ button.primary {
   border-color: var(--accent);
   font-weight: 500;
 }
-button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  box-shadow: 0 1px 3px rgba(31, 111, 235, 0.3);
+}
+button.primary:active:not(:disabled) {
+  background: var(--accent-active);
+  border-color: var(--accent-active);
+  box-shadow: none;
+}
 
 button.link {
   background: none;
   border: none;
   color: var(--ink-soft);
-  padding: 2px 4px;
+  padding: 3px 5px;
   font-size: 13px;
   text-decoration: underline;
+  text-underline-offset: 2px;
 }
-button.link:hover { color: var(--danger); background: none; }
+button.link:hover:not(:disabled) {
+  color: var(--danger);
+  background: none;
+  border-color: transparent;
+}
+
+button.toggle {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+button.toggle:hover:not(:disabled) { color: var(--ink); background: none; }
+
+/* Why an action is unavailable, rather than a dead grey button. */
+.why {
+  font-size: 12px;
+  color: var(--ink-faint);
+  margin-left: 2px;
+}
+kbd {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 2px 5px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink-soft);
+}
 
 /* --- Status --- */
 
 .banner {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   padding: 10px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--surface);
   border: 1px solid var(--line);
   color: var(--ink-soft);
@@ -184,15 +280,35 @@ button.link:hover { color: var(--danger); background: none; }
 }
 .banner-error {
   color: var(--danger);
-  background: #fdf3f3;
-  border-color: #f0c9cb;
+  background: var(--danger-wash);
+  border-color: var(--danger-line);
   white-space: pre-wrap;
+  align-items: flex-start;
+}
+
+/* Quiet, non-spinning activity mark. A spinner implies imminence; this does
+   not, which is honest when a render takes minutes. */
+.pulse {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+  animation: pulse 1.6s var(--ease) infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pulse { animation: none; opacity: 0.7; }
+  * { transition: none !important; }
 }
 
 .message {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--surface);
   border: 1px solid var(--line);
   font-family: var(--sans);
@@ -201,48 +317,69 @@ button.link:hover { color: var(--danger); background: none; }
 }
 .message.error {
   color: var(--danger);
-  background: #fdf3f3;
-  border-color: #f0c9cb;
+  background: var(--danger-wash);
+  border-color: var(--danger-line);
 }
+.message.done { border-color: #bfe0cb; background: #f2faf5; color: var(--ok); }
 
 /* --- Player --- */
 
-.player audio { width: 100%; }
-.timing {
-  margin: 6px 0 0;
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--ink-soft);
+.player {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
+.player audio { width: 100%; height: 34px; }
+.timing { margin: 0; font-family: var(--mono); font-size: 12px; color: var(--ink-faint); }
 
 /* --- Export path --- */
 
-.export { display: flex; flex-direction: column; gap: 6px; }
+.export {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.export .label { flex: none; }
 .path {
   flex: 1;
   min-width: 0;
-  padding: 9px 11px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 6px;
   font-family: var(--mono);
   font-size: 12px;
   color: var(--ink-soft);
   overflow-wrap: anywhere;
 }
+.path.unset { color: var(--ink-faint); font-style: italic; font-family: var(--sans); }
 
 /* --- Progress --- */
 
-.progress { display: flex; align-items: center; gap: 12px; }
+.progress { display: flex; flex-direction: column; gap: 7px; }
 .bar {
-  flex: 1;
-  height: 6px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  height: 5px;
+  background: var(--surface-sunk);
   border-radius: 999px;
   overflow: hidden;
 }
-.fill { height: 100%; background: var(--accent); transition: width 120ms linear; }
+.fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 200ms var(--ease);
+}
+.progress-meta {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-faint);
+}
 
 /* --- Per line outcomes --- */
 
@@ -252,24 +389,26 @@ button.link:hover { color: var(--danger); background: none; }
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  max-height: 260px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  max-height: 240px;
   overflow-y: auto;
 }
 .outcome {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: baseline;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  padding: 7px 12px;
   font-size: 13px;
+  border-bottom: 1px solid var(--line);
 }
-.outcome .idx { font-family: var(--mono); font-size: 12px; color: var(--ink-soft); }
+.outcome:last-child { border-bottom: none; }
+.outcome .idx { font-family: var(--mono); font-size: 12px; color: var(--ink-faint); flex: none; }
 .outcome .text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.outcome .state { font-size: 12px; color: var(--ink-soft); }
+.outcome .state { font-size: 12px; color: var(--ink-faint); flex: none; }
 .outcome.written .state { color: var(--ok); }
-.outcome.failed { border-color: #f0c9cb; background: #fdf3f3; }
+.outcome.failed { background: var(--danger-wash); }
 .outcome.failed .state { color: var(--danger); }
 
 /* --- Pronunciation entries --- */
@@ -280,17 +419,29 @@ button.link:hover { color: var(--danger); background: none; }
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
 }
 .entries li {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  padding: 8px 12px;
   font-size: 13px;
+  border-bottom: 1px solid var(--line);
 }
-.entry-word { font-weight: 600; }
-.entry-arrow { color: var(--ink-soft); }
+.entries li:last-child { border-bottom: none; }
+.entries li:hover { background: var(--surface); }
+.entry-word { font-weight: 600; flex: none; }
+.entry-arrow { color: var(--ink-faint); flex: none; }
 .entry-respell { color: var(--ink-soft); flex: 1; font-family: var(--mono); font-size: 12px; }
+
+.empty {
+  padding: 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--ink-faint);
+  font-size: 13px;
+  text-align: center;
+}
