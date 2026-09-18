@@ -1,0 +1,58 @@
+# --- Model weights (constraint C4: no model weights in git) ---
+# Weights are fetched by scripts/fetch-models.sh and verified against
+# scripts/models.sha256. They are never committed: the repository must stay
+# clonable without hundreds of megabytes of binary history.
+models/
+*.onnx
+*.onnx_data
+*.bin
+*.pt
+*.pth
+*.safetensors
+*.gguf
+*.npz
+
+# --- Rust ---
+/target/
+**/target/
+*.pdb
+
+# --- Node / frontend ---
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.local
+
+# --- Tauri ---
+/src-tauri/target/
+/src-tauri/gen/
+
+# --- Generated audio ---
+# Spike and render output. Test fixtures live under tests/fixtures/ and are
+# negated below so intentional reference audio can still be committed.
+*.wav
+*.mp3
+*.flac
+*.ogg
+!tests/fixtures/**/*.wav
+!**/fixtures/**/*.wav
+
+# --- Benchmark scratch ---
+/bench-out/
+*.perf
+perf.data*
+
+# --- Environment and secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Editor and OS ---
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/*
+!.vscode/extensions.json
