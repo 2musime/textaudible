@@ -8,6 +8,7 @@ mod bench;
 mod gauntlet;
 mod guards;
 mod leaktest;
+mod normprobe;
 mod synth;
 
 use anyhow::{Context, Result};
@@ -32,6 +33,7 @@ async fn main() -> Result<()> {
         Some("probe") => probe().await,
         Some("synth") => synth::run(std::path::Path::new("bench-out")).await,
         Some("gauntlet") => gauntlet::run(),
+        Some("normprobe") => normprobe::run(),
         // One variant per process: RSS is only meaningful in a fresh address
         // space, because the allocator does not return freed engine memory to
         // the OS, which made the second variant's figures meaningless.

@@ -8,6 +8,7 @@ pub mod commands;
 pub mod engine;
 pub mod error;
 pub mod guards;
+pub mod normalize;
 pub mod state;
 
 use state::AppState;

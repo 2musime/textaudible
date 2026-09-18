@@ -153,10 +153,14 @@ impl SynthesisEngine for KokoroEngine {
             });
         }
 
+        // FR-1.1 to FR-1.3. Normalisation belongs here rather than in the
+        // command layer so every caller gets it, including batch rendering.
+        let spoken = crate::normalize::normalize(&request.text);
+
         let voice = kokoro_en::Voice::new(request.voice.clone()).with_speed(request.speed);
         let (samples, _took) = self
             .tts
-            .synth(request.text.as_str(), voice)
+            .synth(spoken.as_str(), voice)
             .await
             .map_err(|e| EngineError::SynthesisFailed(e.to_string()))?;
 
