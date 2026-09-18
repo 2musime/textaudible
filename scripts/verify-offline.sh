@@ -49,9 +49,19 @@ fi
 # 2. The synthesis path, headless and assertable. real_engine loads the model
 #    and synthesises; batch_real renders a script; lexicon and normalisation
 #    cover the text pipeline. All of it with no route to anywhere.
+# `cargo test --release` rebuilds the bin target without going through the Tauri
+# pipeline, producing a textaudible-app with no frontend embedded: the same
+# binary that once failed with "Could not connect to 127.0.0.1". Set it aside
+# and put it back, so running this check never leaves a broken app behind.
 echo "  [2/4] full test suite inside the namespace"
+stash=""
+if [ -x "$APP" ]; then
+    stash=$(mktemp -u "${TMPDIR:-/tmp}/textaudible-app.XXXXXX")
+    cp -p "$APP" "$stash"
+fi
 out=$(unshare -rn --map-user="$UID_NOW" \
     cargo test --workspace --release --offline 2>&1)
+[ -n "$stash" ] && cp -p "$stash" "$APP" && rm -f "$stash"
 if echo "$out" | grep -q 'FAILED\|error\[' ; then
     echo "        FAIL"
     echo "$out" | sed 's/^/          /' | tail -30
