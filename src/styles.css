@@ -1,0 +1,104 @@
+/* System font stack only. NFR-3.6: the bundled frontend loads no remote asset,
+   so no webfont is fetched at any point. */
+:root {
+  --bg: #12151f;
+  --panel: #1a1f2e;
+  --line: #2a3145;
+  --ink: #e8eaf0;
+  --muted: #949cb0;
+  --accent: #ecaa48;
+  --danger: #ff8a7a;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.app {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 32px 24px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.header h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
+.tagline { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+
+.banner {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 14px;
+}
+.banner-error { color: var(--danger); border-color: #4a2b2b; white-space: pre-wrap; }
+
+.field { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.label { font-size: 13px; color: var(--muted); }
+
+textarea, select, input[type="range"] {
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+textarea { resize: vertical; line-height: 1.5; }
+textarea:focus, select:focus, button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+input[type="range"] { padding: 0; accent-color: var(--accent); }
+
+.row { display: flex; gap: 16px; align-items: flex-end; }
+
+.actions { display: flex; gap: 10px; }
+
+button {
+  font: inherit;
+  padding: 10px 18px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button.primary { background: var(--accent); color: #1b1405; border-color: var(--accent); font-weight: 600; }
+
+.player audio { width: 100%; }
+.timing { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+
+.export { display: flex; flex-direction: column; gap: 6px; }
+.path {
+  flex: 1;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.message {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font: inherit;
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+.message.error { color: var(--danger); border-color: #4a2b2b; }

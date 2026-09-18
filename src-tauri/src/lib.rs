@@ -4,6 +4,62 @@
 //! (C1) and writes user text only to files the user explicitly asked for (C5).
 
 pub mod audio;
+pub mod commands;
 pub mod engine;
 pub mod error;
 pub mod guards;
+pub mod state;
+
+use state::AppState;
+use tauri::Manager;
+
+/// Start the desktop application.
+pub fn run() {
+    // Before anything can reach G2P. See guards for why this is not optional.
+    guards::apply_all();
+
+    let state = AppState::default();
+
+    let result = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(state.clone())
+        .invoke_handler(tauri::generate_handler![
+            commands::engine_status,
+            commands::preview_line,
+            commands::export_line,
+        ])
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            let state = state.clone();
+            // Load off the UI thread so the window paints immediately (C3).
+            tauri::async_runtime::spawn(async move {
+                let (model, voices) = resolve_model_paths(&handle);
+                state.load(model, voices).await;
+            });
+            Ok(())
+        })
+        .run(tauri::generate_context!());
+
+    // No expect() here: launching is a user action, and a panic would surface
+    // as a silent crash with no explanation (NFR-2.5).
+    if let Err(e) = result {
+        eprintln!("TextAudible could not start: {e}");
+        eprintln!("This usually means the window system is unavailable.");
+        std::process::exit(1);
+    }
+}
+
+/// Where the weights live.
+///
+/// Bundled resources win in a packaged build; in development we fall back to
+/// the workspace layout that `scripts/fetch-models.sh` creates.
+fn resolve_model_paths(app: &tauri::AppHandle) -> (std::path::PathBuf, std::path::PathBuf) {
+    if let Ok(dir) = app.path().resource_dir() {
+        let model = dir.join("models/model.onnx");
+        let voices = dir.join("voices");
+        if model.exists() && voices.is_dir() {
+            return (model, voices);
+        }
+    }
+    (engine::default_model_path(), engine::default_voices_dir())
+}

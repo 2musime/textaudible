@@ -115,6 +115,42 @@ pub fn resolve_export_path(export_dir: &Path, name: &str) -> Result<PathBuf, Aud
     Ok(joined)
 }
 
+/// Encode to an in-memory WAV, for preview playback in the webview.
+///
+/// Preview is ephemeral by design (FR-4.2): the user gets no file to manage,
+/// and their text never reaches disk in a file they did not ask for (C5).
+pub fn encode_wav(audio: &Audio) -> Result<Vec<u8>, AudioError> {
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: SAMPLE_RATE,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+
+    let mut cursor = std::io::Cursor::new(Vec::<u8>::new());
+    {
+        let mut writer =
+            hound::WavWriter::new(&mut cursor, spec).map_err(|e| AudioError::WriteFailed {
+                path: PathBuf::from("<memory>"),
+                source_message: e.to_string(),
+            })?;
+        for &s in &audio.samples {
+            let v = (s.clamp(-1.0, 1.0) * i16::MAX as f32) as i16;
+            writer
+                .write_sample(v)
+                .map_err(|e| AudioError::WriteFailed {
+                    path: PathBuf::from("<memory>"),
+                    source_message: e.to_string(),
+                })?;
+        }
+        writer.finalize().map_err(|e| AudioError::WriteFailed {
+            path: PathBuf::from("<memory>"),
+            source_message: e.to_string(),
+        })?;
+    }
+    Ok(cursor.into_inner())
+}
+
 /// Write mono 16-bit PCM. Refuses to clobber an existing file unless told to
 /// (FR-4.8).
 pub fn write_wav(path: &Path, audio: &Audio, overwrite: bool) -> Result<(), AudioError> {
@@ -266,6 +302,20 @@ mod tests {
         write_wav(&path, &audio, true).expect("overwrite when allowed");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn encoded_wav_is_a_valid_readable_stream() {
+        let audio = Audio {
+            samples: (0..2400).map(|i| (i as f32 * 0.1).sin() * 0.5).collect(),
+        };
+        let bytes = encode_wav(&audio).expect("encode");
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(&bytes[8..12], b"WAVE");
+
+        let reader = hound::WavReader::new(std::io::Cursor::new(bytes)).expect("parse");
+        assert_eq!(reader.spec().sample_rate, SAMPLE_RATE);
+        assert_eq!(reader.len() as usize, audio.samples.len());
     }
 
     #[test]

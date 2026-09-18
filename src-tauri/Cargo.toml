@@ -8,11 +8,24 @@ publish.workspace = true
 [lib]
 name = "textaudible"
 path = "src/lib.rs"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "textaudible-app"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
 
 [dependencies]
 # C2: --no-default-features is mandatory. The default `g2p-espeak` feature
 # links GPL-3.0 espeak-ng. See docs/benchmarks/M0-baseline.md §1.
 kokoro-en = { version = "0.1.5", default-features = false }
+
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 thiserror = "2.0"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "fs", "time", "macros"] }
