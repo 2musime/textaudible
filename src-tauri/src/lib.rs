@@ -8,6 +8,7 @@ pub mod commands;
 pub mod engine;
 pub mod error;
 pub mod guards;
+pub mod lexicon;
 pub mod normalize;
 pub mod state;
 
@@ -28,11 +29,24 @@ pub fn run() {
             commands::engine_status,
             commands::preview_line,
             commands::export_line,
+            commands::lexicon_list,
+            commands::lexicon_set,
+            commands::lexicon_remove,
+            commands::preview_pronunciation,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
             let state = state.clone();
             // Load off the UI thread so the window paints immediately (C3).
+            // The lexicon lives beside the app's other settings, not with the
+            // models: it is the user's data, and survives reinstalling weights.
+            if let Ok(dir) = handle.path().app_data_dir()
+                && let Err(e) =
+                    tauri::async_runtime::block_on(state.init_lexicon(dir.join("lexicon.json")))
+            {
+                eprintln!("pronunciation list: {e}");
+            }
+
             tauri::async_runtime::spawn(async move {
                 let (model, voices) = resolve_model_paths(&handle);
                 state.load(model, voices).await;

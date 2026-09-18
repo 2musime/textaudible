@@ -49,3 +49,33 @@ export function wavToUrl(bytes: number[]): string {
   const buf = new Uint8Array(bytes);
   return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
 }
+
+// --- Pronunciation lexicon ---
+
+export interface LexEntry {
+  word: string;
+  respelling: string;
+}
+
+export function lexiconList(): Promise<LexEntry[]> {
+  return invoke<LexEntry[]>("lexicon_list");
+}
+
+export function lexiconSet(
+  word: string,
+  respelling: string,
+): Promise<LexEntry[]> {
+  return invoke<LexEntry[]>("lexicon_set", { word, respelling });
+}
+
+export function lexiconRemove(word: string): Promise<LexEntry[]> {
+  return invoke<LexEntry[]>("lexicon_remove", { word });
+}
+
+/** FR-1.8: hear a respelling before saving it. */
+export function previewPronunciation(
+  respelling: string,
+  voice: string,
+): Promise<PreviewResult> {
+  return invoke<PreviewResult>("preview_pronunciation", { respelling, voice });
+}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
+import Lexicon from "./Lexicon";
 import {
   engineStatus,
   previewLine,
@@ -191,6 +192,8 @@ export default function App() {
           <button onClick={onChooseFolder}>Choose…</button>
         </div>
       </section>
+
+      <Lexicon voice={voice} ready={Boolean(engine?.ready)} />
 
       {message && (
         <pre className={status === "error" ? "message error" : "message"}>

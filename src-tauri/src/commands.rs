@@ -6,6 +6,7 @@
 //! (NFR-3.7, C1); these commands are its only way to reach the backend.
 
 use crate::engine::{Audio, SynthesisEngine, SynthesisRequest};
+use crate::lexicon::Entry;
 use crate::state::AppState;
 use serde::Serialize;
 use tauri::State;
@@ -59,8 +60,12 @@ pub async fn preview_line(
         })
     })?;
 
+    // Lexicon first, so a user override wins over any built-in rule; the
+    // engine then applies normalisation (FR-1.5).
+    let spoken = state.apply_lexicon(&text).await;
+
     let started = std::time::Instant::now();
-    let request = SynthesisRequest::new(text, voice).with_speed(speed);
+    let request = SynthesisRequest::new(spoken, voice).with_speed(speed);
     let audio: Audio = engine
         .synthesize(&request)
         .await
@@ -109,4 +114,67 @@ pub async fn export_line(
     crate::audio::write_wav(&path, &audio, overwrite).map_err(|e| e.to_string())?;
 
     Ok(path.display().to_string())
+}
+
+// --- Pronunciation lexicon (FR-1.7, FR-1.8) ---
+
+#[tauri::command]
+pub async fn lexicon_list(state: State<'_, AppState>) -> Result<Vec<Entry>, String> {
+    Ok(state.lexicon_entries().await)
+}
+
+#[tauri::command]
+pub async fn lexicon_set(
+    state: State<'_, AppState>,
+    word: String,
+    respelling: String,
+) -> Result<Vec<Entry>, String> {
+    state.set_lexicon_entry(&word, &respelling).await?;
+    Ok(state.lexicon_entries().await)
+}
+
+#[tauri::command]
+pub async fn lexicon_remove(
+    state: State<'_, AppState>,
+    word: String,
+) -> Result<Vec<Entry>, String> {
+    state.remove_lexicon_entry(&word).await?;
+    Ok(state.lexicon_entries().await)
+}
+
+/// FR-1.8: hear a respelling before committing it.
+///
+/// Needed because a first attempt often misses — "Kah ne man" still
+/// letter-spells "Kah" — and the only way to tell is to listen.
+#[tauri::command]
+pub async fn preview_pronunciation(
+    state: State<'_, AppState>,
+    respelling: String,
+    voice: String,
+) -> Result<PreviewResult, String> {
+    if respelling.trim().is_empty() {
+        return Err("Type how the word should sound first.".to_string());
+    }
+    let engine = state.engine().await.ok_or_else(|| {
+        state
+            .load_error()
+            .unwrap_or_else(|| "Engine not ready.".into())
+    })?;
+
+    let started = std::time::Instant::now();
+    // Deliberately bypasses the lexicon: we are auditioning the replacement
+    // itself, not the word it stands in for.
+    let request = SynthesisRequest::new(respelling, voice);
+    let audio: Audio = engine
+        .synthesize(&request)
+        .await
+        .map_err(|e| e.to_string())?;
+    let elapsed = started.elapsed().as_secs_f32();
+
+    let wav = crate::audio::encode_wav(&audio).map_err(|e| e.to_string())?;
+    Ok(PreviewResult {
+        wav,
+        duration_secs: audio.duration_secs(),
+        elapsed_secs: elapsed,
+    })
 }
