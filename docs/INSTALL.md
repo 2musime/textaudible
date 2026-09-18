@@ -125,6 +125,22 @@ session:
 sudo tcpdump -i any -n 'not port 22' -w session.pcap
 ```
 
+**Or take the network away and see that nothing changes.** This is the better
+test, because a capture only shows that nothing left while you were watching.
+Run the application with no route to anywhere:
+
+```sh
+unshare -rn --map-user=$(id -u) textaudible-app
+```
+
+It needs no root, and the application should behave exactly as it always does.
+Anything that quietly depended on a network connection would fail here.
+
+This is the test we run ourselves before a release. From a source checkout,
+`./scripts/verify-offline.sh` runs it over the whole test suite as well as the
+application, and `docs/benchmarks/C1-network-evidence.md` records the results,
+including the limits of what the test proves.
+
 **Read the permissions it asks for.** `src-tauri/capabilities/default.json` in
 the source lists every capability the interface is granted. There is no HTTP
 permission and no shell permission, so the application cannot make a network
