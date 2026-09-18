@@ -40,7 +40,8 @@
     "licenseFile": "../LICENSE.md",
     "resources": {
       "../models/model.onnx": "models/model.onnx",
-      "../voices/": "voices/"
+      "../voices/": "voices/",
+      "../THIRD_PARTY_LICENSES.md": "THIRD_PARTY_LICENSES.md"
     },
     "createUpdaterArtifacts": false
   }
