@@ -104,6 +104,9 @@ Assumptions, not established facts. Each is validated at M0.
 - **C-2 — No network capability** is granted to the application at runtime.
 - **C-3 — Models are procured at build time**, verified by SHA-256, and bundled. There is no runtime download path.
 - **C-4 — Windows and Linux only** for v1.0.
+- **C-5 — No hosted CI.** GitHub Actions is not available on this account. All
+  gates run locally via `scripts/check.sh`, enforced by a `pre-push` hook
+  (`git config core.hooksPath .githooks`). See R-11 for the packaging impact.
 
 ---
 
@@ -226,7 +229,7 @@ Every ratified figure shall carry the machine that produced it. Because the refe
 | ID | Requirement | Verification |
 |---|---|---|
 | NFR-3.1 | The application shall make no outbound network connection during any operation | Packet capture across a full scripted session; zero packets attributable to the process |
-| NFR-3.2 | The Tauri capabilities manifest shall grant no HTTP or network permission | Automated CI assertion against `capabilities/*.json` |
+| NFR-3.2 | The Tauri capabilities manifest shall grant no HTTP or network permission | Automated assertion in `scripts/check.sh` against `capabilities/*.json` |
 | NFR-3.3 | The application shall emit no telemetry, analytics, crash reporting, or usage tracking | Dependency audit and source review |
 | NFR-3.4 | Export paths shall be validated against directory traversal; the application shall write only within the user-selected export directory | Unit tests with adversarial paths |
 | NFR-3.5 | User script text shall never be written to logs, temporary files, or command-line arguments | Log review against a canary string; process-table inspection |
@@ -251,7 +254,7 @@ NFR-3.1 and NFR-3.2 exist because "your scripts never leave your machine" is a p
 | ID | Requirement | Pri |
 |---|---|---|
 | NFR-5.1 | Every dependency, including transitive and default-feature dependencies, shall carry a permissive licence per C-1 | M |
-| NFR-5.2 | CI shall fail the build if espeak-ng, piper-phonemize, or any GPL/LGPL crate appears in the dependency tree | M |
+| NFR-5.2 | The gate shall fail if espeak-ng, piper-phonemize, or any GPL/LGPL crate appears in the dependency tree | M |
 | NFR-5.3 | The application shall bundle a third-party notices file listing every component, its licence, and its source | M |
 | NFR-5.4 | Attribution shall be provided for Kokoro's CC BY training sources (Koniwa, SIWIS) and CMUdict's origin acknowledged | M |
 | NFR-5.5 | No voice shall be bundled until its licence is retrieved, recorded in `docs/licences/voices.md`, and confirmed to permit commercial use | M |
@@ -262,7 +265,7 @@ NFR-3.1 and NFR-3.2 exist because "your scripts never leave your machine" is a p
 
 | ID | Requirement |
 |---|---|
-| NFR-6.1 | `cargo fmt --check` and `cargo clippy -D warnings` shall pass in CI |
+| NFR-6.1 | `cargo fmt --check` and `cargo clippy -D warnings` shall pass in the gate |
 | NFR-6.2 | No `unwrap()` or `expect()` shall appear in any code path reachable from a user action |
 | NFR-6.3 | Errors shall be typed with `thiserror` |
 | NFR-6.4 | The application shall write a size-capped rotating local log, with a user-accessible "open log folder" action |
@@ -314,6 +317,7 @@ NFR-3.1 and NFR-3.2 exist because "your scripts never leave your machine" is a p
 | R-7 | Product is judged against ElevenLabs on expressiveness and found wanting | High | Medium | Positioning (§1.3); never claim expressive parity; compete on cost, privacy, offline, and control |
 | R-8 | Upstream `kokoro-en` changes API between versions | Medium | Low | Pin the version; treat upgrades as deliberate changes with a regression run |
 | R-9 | Ratified performance targets describe hardware more capable than the target user's | Certain | Medium | The §2.3 reference machine has 12 threads and 15 GiB against the 8 GB / 4-core laptop of §2.2. Every figure in `M0-baseline.md` is labelled with its machine and none is quoted as a user-hardware guarantee. A constrained re-run (`taskset` to 4 cores, 8 GiB cgroup cap) remains available |
+| R-11 | No hosted CI, so Windows artefacts have no build path | Certain | High | NFR-4.4 assumed a Windows CI runner. Without one, Windows v1.0 needs a Windows machine or VM, a paid Actions plan, or deferral to v1.1. **Decision required before Phase 3**; does not block Phases 1–2 |
 | R-10 | User script text reaches the process table via `kokoro-en`'s espeak subprocess | Certain if unguarded | High | `guards::enforce_no_subprocess_g2p()` sets `KOKORO_ESPEAK_NG=0` before any G2P call; proven by the argv canary test in `spike/src/leaktest.rs`. Must be carried into production code at Phase 1 |
 
 ---

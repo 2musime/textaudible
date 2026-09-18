@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Runs the project gate before anything leaves this machine.
+# Enable once with: git config core.hooksPath .githooks
+exec "$(git rev-parse --show-toplevel)/scripts/check.sh"
