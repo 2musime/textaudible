@@ -1,0 +1,19 @@
+# M0 feasibility spike — standalone, no UI, deliberately disposable.
+# Lives outside src-tauri/ so it cannot accrete into the product.
+[package]
+name = "spike"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# C2: --no-default-features is mandatory. The default feature `g2p-espeak`
+# pulls misaki-rs/espeak, which links GPL-3.0 espeak-ng into our binary.
+# See docs/benchmarks/M0-baseline.md for the full espeak analysis.
+kokoro-en = { version = "0.1.5", default-features = false }
+
+hound = "3.5"
+rayon = "1.10"
+anyhow = "1.0"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "sync", "time"] }
