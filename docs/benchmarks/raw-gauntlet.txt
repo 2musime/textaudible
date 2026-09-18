@@ -1,0 +1,93 @@
+== creator-vocabulary gauntlet ==
+terms: 58
+
+  YouTube          brand              jˈutˌub
+  TikTok           brand              tˈɪk tˈi ˈoʊ kˈeɪ   <-- FAIL
+  Patreon          brand              pˈi ɐ tˈiː ˈɑːɹ ˈiːɑːn   <-- FAIL
+  Kickstarter      brand              kˈɪkstɑɹɾəɹ
+  Shopify          brand              ʃˈɑːp ˈaɪ ˈɛf wˈaɪ   <-- FAIL
+  Figma            brand              fˈɪɡ mˈɑː
+  Notion           brand              nˈoʊʃən
+  Substack         brand              sˈʌbz tˈæk
+  Discord          brand              dˈɪskɔːɹd
+  Spotify          brand              spˈɑːt ˈaɪ ˈɛf wˈaɪ   <-- FAIL
+  Adobe            brand              ɐdˈoʊbi
+  Nvidia           brand              ɛnvˈɪdiə
+  Squarespace      brand              skwˈɛɹ spˈeɪs
+  Canva            brand              kˌæn vˈɑː
+  Wirecutter       brand              wˈaɪɚ kˈʌɾɚ
+  NASA             acronym-word       nˈæsə
+  NATO             acronym-word       nˈAɾO
+  RAM              acronym-word       ɹˈæm
+  JPEG             acronym-word       ʤˈApˌɛɡ
+  SCUBA            acronym-word       skˈuːbə
+  API              acronym-spelled    ˈA pˈi ˌI
+  SEO              acronym-spelled    ˈɛs ˈi ˈO
+  CPU              acronym-spelled    sˌiːpˌiːjˈuː
+  USB              acronym-spelled    jˈu ˈɛs bˈi
+  HDMI             acronym-spelled    ˈAʧ dˈi ˈɛm ˌI
+  CTA              acronym-spelled    sˈi tˈi ˈA
+  RSS              acronym-spelled    ˈɑɹ ˈɛs ˈɛs
+  SaaS             acronym-word       sˈæs
+  GIF              acronym-word       ɡˈɪf
+  FAQ              mixed              fˈæk   (review)
+  RTX 4090         model-number       ˈɑɹ tˈi ˈɛks fˈɔːɹɾi nˈaɪnti   (review)
+  M2 Max           model-number       ˈɛm tˈuː mˈæks   (review)
+  A7 IV            model-number       ɐ sˈɛvən ɹˈoʊmən   (review)
+  GoPro Hero 12    model-number       ɡˌoʊ pɹˈoʊ hˈiəɹoʊ twˈɛlv   (review)
+  iPhone 16 Pro    model-number       ˈaɪ pˈi hˈoʊn sˈɪkstiːn pɹˈoʊ   (review)
+  DJI Mini 4       model-number       dˈi ʤˈA ˌI mˈɪni fˈɔːɹ   (review)
+  Huberman         name               hˈʌb ˈiː ˈɑːɹ ˈɛm ɐ ˈɛn   <-- FAIL
+  Kahneman         name               kˈA ɐ ˈeɪtʃ nˈɛmən   <-- FAIL
+  Nietzsche        name               nˈiʧə
+  Reykjavik        place              ɹˈAkjəvˌɪk
+  Worcestershire   place              wˈʊstəɹʃˌɪɹ
+  Beyonce          name               bˈeɪ wˈʌns
+  $49.99           currency           fˈɔːɹɾi nˈaɪn dˈɑːlɚz ænd nˈaɪnti nˈaɪn sˈɛnts
+  1,250            number             wˈʌn θˈaʊzənd tˈuː hˈʌndɹɪd ænd fˈɪfti
+  17/09/2026       date               sˈɛvəntˌiːn nˈaɪn twˈɛnti twˈɛnti sˈɪks
+  3rd              ordinal            θɹˈiː ˌɑːɹdˈiː
+  5km              unit               fˈaɪv kˌeɪˈɛm
+  3GB              unit               θɹˈiː ʤˌibˈi
+  2.5x             multiplier         tˈuː pˈɔɪnt fˈaɪv ˈɛks
+  90%              percent            nˈaɪnti pɚsˈɛnt
+  textaudible.com  url                tˈɛkst ˈɔːdᵻbəl.kˈɑːm
+  @creatorhandle   handle             æɾ sˈiː ˈɑːɹ ˈiː ɐ tˈiː ˈoʊ ˈɑːɹ ˈeɪtʃ ɐ ˈɛn dˈiː ˈɛl ˈiː   <-- FAIL
+  hello@example.com email              həlˈoʊ æɾ ɛɡzˈæmpəl.kˈɑːm
+  read             heteronym          ɹˈiːd
+  lead             heteronym          lˈiːd
+  live             heteronym          lˈɪv
+  bass             heteronym          bˈeɪs
+  record           heteronym          ɹˈɛkɚd
+
+-- by category --
+  category            terms   fail    rate
+  acronym-spelled         7      0      0%
+  acronym-word            7      0      0%
+  brand                  15      4     27%
+  currency                1      0      0%
+  date                    1      0      0%
+  email                   1      0      0%
+  handle                  1      1    100%
+  heteronym               5      0      0%
+  mixed                   1      0      0%
+  model-number            6      0      0%
+  multiplier              1      0      0%
+  name                    4      2     50%
+  number                  1      0      0%
+  ordinal                 1      0      0%
+  percent                 1      0      0%
+  place                   2      0      0%
+  unit                    2      0      0%
+  url                     1      0      0%
+
+  OVERALL: 7/58 failing (12%)
+
+-- OOV failure list --
+  TikTok             [brand] -> tˈɪk tˈi ˈoʊ kˈeɪ   (reduplicated, likely OOV)
+  Patreon            [brand] -> pˈi ɐ tˈiː ˈɑːɹ ˈiːɑːn   (coined)
+  Shopify            [brand] -> ʃˈɑːp ˈaɪ ˈɛf wˈaɪ   (coined, -ify suffix)
+  Spotify            [brand] -> spˈɑːt ˈaɪ ˈɛf wˈaɪ   (coined)
+  Huberman           [name] -> hˈʌb ˈiː ˈɑːɹ ˈɛm ɐ ˈɛn   (surname, OOV)
+  Kahneman           [name] -> kˈA ɐ ˈeɪtʃ nˈɛmən   (surname, OOV)
+  @creatorhandle     [handle] -> æɾ sˈiː ˈɑːɹ ˈiː ɐ tˈiː ˈoʊ ˈɑːɹ ˈeɪtʃ ɐ ˈɛn dˈiː ˈɛl ˈiː   ("at" plus name)
