@@ -50,14 +50,38 @@ body {
 body, button, .label { user-select: none; }
 textarea, input, .path, .outcome .text { user-select: text; }
 
+/* One column by default. On a wide window the controls move into a rail so the
+   script can take the room, instead of a narrow strip floating in white. */
 .app {
-  max-width: 680px;
+  max-width: 1180px;
+  min-height: 100vh;
   margin: 0 auto;
-  padding: 36px 24px 72px;
+  padding: 32px 28px 40px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
+
+.workspace {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0 36px;
+  flex: 1;
+  min-height: 0;
+}
+
+@media (min-width: 1040px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) 330px;
+    align-items: start;
+  }
+  .workspace > .main { display: flex; flex-direction: column; min-height: 0; }
+  .workspace > .rail { position: sticky; top: 32px; }
+  /* The rail already separates itself by position; a second rule would be noise. */
+  .rail .section:first-child { border-top: none; padding-top: 0; }
+  .script { flex: 1; }
+}
+
+.main, .rail { display: flex; flex-direction: column; }
 
 /* --- Header --- */
 
@@ -164,8 +188,12 @@ input[type="range"] {
   cursor: pointer;
 }
 
-.row { display: flex; gap: 14px; align-items: flex-end; }
-.controls { display: flex; gap: 14px; align-items: flex-end; }
+.row { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; }
+.row > .field { min-width: 150px; }
+
+/* Stacked, always. Three sliders abreast were cramped at any width, and in the
+   rail there is no room for them at all. */
+.controls { display: flex; flex-direction: column; gap: 14px; }
 
 .checkbox {
   display: flex;
@@ -444,4 +472,52 @@ kbd {
   color: var(--ink-faint);
   font-size: 13px;
   text-align: center;
+}
+
+/* --- Waveform --- */
+
+.waveform {
+  display: block;
+  width: 100%;
+  height: 56px;
+}
+.stage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.stage audio { width: 100%; height: 32px; }
+.stage-idle {
+  font-size: 12px;
+  color: var(--ink-faint);
+  text-align: center;
+  padding-bottom: 2px;
+}
+
+/* A quiet statement of the promise, not a badge. */
+.offline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+.offline::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex: none;
+}
+.header-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
 }
