@@ -1,0 +1,131 @@
+# Installing and Updating TextAudible
+
+Satisfies SRS **NFR-6.7**: there is no auto-update mechanism, because that would
+require network access and TextAudible makes no outbound connection (C1). The
+distribution and upgrade procedure is therefore documented rather than
+automated.
+
+## What you get
+
+One file. The installer carries the speech engine and voices inside it, so
+there is nothing to download afterwards and the application works offline from
+first launch.
+
+| Platform | File | Size |
+|---|---|---|
+| Fedora, RHEL, openSUSE | `TextAudible-<version>.x86_64.rpm` | ~312 MB |
+| Debian, Ubuntu, Mint | `TextAudible_<version>_amd64.deb` | ~312 MB |
+| Any Linux | `TextAudible_<version>_amd64.AppImage` | ~312 MB |
+| Windows 10/11 | `TextAudible_<version>_x64-setup.exe` or `.msi` | not yet released |
+
+The size is the speech model: 325 MB of neural network weights that run on your
+machine instead of someone else's server.
+
+## Requirements
+
+- 64-bit Linux or Windows 10/11
+- 4 GB RAM minimum. The application uses about 600 MB while idle with the model
+  loaded, and roughly 1 GB while rendering a script.
+- 1 GB free disk space
+- No GPU required, and no GPU is used
+
+## Linux
+
+### Fedora, RHEL, openSUSE
+
+```sh
+sudo dnf install ./TextAudible-<version>.x86_64.rpm
+```
+
+### Debian, Ubuntu, Mint
+
+```sh
+sudo apt install ./TextAudible_<version>_amd64.deb
+```
+
+### AppImage — no installation
+
+```sh
+chmod +x TextAudible_<version>_amd64.AppImage
+./TextAudible_<version>_amd64.AppImage
+```
+
+The AppImage needs no root and installs nothing. It is the right choice for a
+locked-down machine, or for trying the application without committing to it.
+
+### If the window does not appear
+
+TextAudible uses your system's WebKit runtime. Most desktop installations
+already have it. If the application starts and no window appears:
+
+```sh
+# Fedora
+sudo dnf install webkit2gtk4.1
+
+# Debian / Ubuntu
+sudo apt install libwebkit2gtk-4.1-0
+```
+
+## Windows
+
+Not released yet. See `docs/SRS.md` risk R-11.
+
+When it ships, expect a SmartScreen warning on first run: the installer is not
+code-signed, because a certificate costs money that a pre-revenue product does
+not have (risk R-5). Choose **More info** then **Run anyway**. This is worth
+knowing before you see it.
+
+## Updating
+
+There is no update check and no auto-updater. Nothing phones home, which is the
+point.
+
+To update, download the new installer and install it over the existing one.
+Your settings survive:
+
+| What | Where it lives |
+|---|---|
+| Pronunciation list | `~/.local/share/com.sokrab.textaudible/lexicon.json` |
+| Export folder | Stored by the application, per user |
+
+Neither is touched by installing or uninstalling. Back up `lexicon.json` if you
+have built up a long list of pronunciations.
+
+Check for new versions yourself, whenever it suits you, at the download page.
+
+## Uninstalling
+
+```sh
+sudo dnf remove TextAudible      # Fedora
+sudo apt remove textaudible      # Debian / Ubuntu
+rm TextAudible*.AppImage         # AppImage
+```
+
+To remove your pronunciation list as well:
+
+```sh
+rm -rf ~/.local/share/com.sokrab.textaudible
+```
+
+## Verifying what it does on your machine
+
+The privacy claim is meant to be checked, not believed.
+
+**Confirm it makes no network connection.** With the application running,
+generate some speech and watch:
+
+```sh
+sudo ss -tunp | grep -i textaudible
+```
+
+Nothing should appear. For a stricter check, capture traffic across a whole
+session:
+
+```sh
+sudo tcpdump -i any -n 'not port 22' -w session.pcap
+```
+
+**Read the permissions it asks for.** `src-tauri/capabilities/default.json` in
+the source lists every capability the interface is granted. There is no HTTP
+permission and no shell permission, so the application cannot make a network
+request whatever its code attempts.

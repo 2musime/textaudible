@@ -24,7 +24,6 @@ allow = [
     "Unicode-3.0",
     "Unicode-DFS-2016",
     "Zlib",
-    "MPL-2.0",
     "CC0-1.0",
     "BSL-1.0",
     "Unlicense",
@@ -40,6 +39,19 @@ allow = [
     # teams reject it on name alone. Flagged for the product owner; not a
     # technical blocker.
     "WTFPL",
+
+    # MPL-2.0 — cssparser, cssparser-macros, selectors, dtoa-short, option-ext.
+    # All ship at runtime, and all arrive through Tauri's own CSS handling, so
+    # they cannot be dropped without changing framework.
+    #
+    # MPL-2.0 is FILE-LEVEL copyleft, not project-level like GPL: the obligation
+    # is to publish the source of any MPL file WE modify. We use them unmodified
+    # from crates.io, so the only duty is attribution, which
+    # THIRD_PARTY_LICENSES.md discharges. Compatible with a proprietary product.
+    #
+    # If anyone ever vendors and patches one of these, that patched file must be
+    # published. Flagged for the product owner.
+    "MPL-2.0",
 
     # CDLA-Permissive-2.0 — webpki-root-certs, a BUILD-ONLY dependency of ureq
     # under ort-sys, used to fetch prebuilt ONNX Runtime at build time. It does

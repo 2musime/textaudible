@@ -119,6 +119,20 @@ else
     fail=1
 fi
 
+# NFR-5.3: the shipped notices must match the current dependency tree. Checks
+# staleness rather than regenerating, so the gate stays fast.
+printf '  %-34s' "third-party notices current"
+if [ ! -s THIRD_PARTY_LICENSES.md ]; then
+    echo "FAIL"; echo "      run: cargo about generate about.hbs -o THIRD_PARTY_LICENSES.md"; fail=1
+elif [ Cargo.lock -nt THIRD_PARTY_LICENSES.md ]; then
+    echo "FAIL"
+    echo "      Cargo.lock is newer than the notices; dependencies changed."
+    echo "      run: cargo about generate about.hbs -o THIRD_PARTY_LICENSES.md"
+    fail=1
+else
+    echo "ok"
+fi
+
 # C5: no user text in logs or temp files. Guards against a regression where the
 # espeak subprocess path is reopened.
 printf '  %-34s' "C5 espeak guard present"
