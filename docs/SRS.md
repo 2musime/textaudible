@@ -83,7 +83,8 @@ All three are assumed to be on ordinary laptops: 8 GB RAM, no GPU.
 
 - **Windows:** 10 or later, x86_64, WebView2 runtime present
 - **Linux:** Fedora Workstation (current and current −1) and equivalent glibc-era distributions, x86_64, WebKitGTK 4.1
-- **Minimum hardware:** 4 GB RAM, 2 GB free disk. Reference validation machine: 8 GB RAM, 4 cores, no GPU
+- **Minimum hardware:** 4 GB RAM, 2 GB free disk
+- **Reference validation machine:** Intel Core i7-1255U (10 cores / 12 threads: 2 performance + 8 efficiency), 15 GiB RAM, no GPU, Fedora 44. Amended 18 September 2026; the previous 8 GB / 4-core reference was never available for testing. See R-9 for the consequence.
 
 ### 2.4 Assumptions and dependencies
 
@@ -203,9 +204,11 @@ Published measurements for Kokoro-82M on a 4-core Intel Xeon 8272CL with no GPU:
 
 #### 4.1.2 Baseline ratification
 
-At M0 the team shall measure every metric above on a reference 8 GB Fedora machine and a reference Windows machine, record results in `docs/benchmarks/M0-baseline.md`, and replace each provisional target with a ratified one. A target the baseline shows unreachable shall be renegotiated in writing. Subsequent milestones re-run the suite; a regression beyond 15% against the ratified figure blocks the milestone.
+At M0 the team shall measure every metric above on the reference machine defined in §2.3 and on a reference Windows machine, record results in `docs/benchmarks/M0-baseline.md`, and replace each provisional target with a ratified one. A target the baseline shows unreachable shall be renegotiated in writing. Subsequent milestones re-run the suite; a regression beyond 15% against the ratified figure blocks the milestone.
 
 Metrics not measured shall be recorded as "not measured". Estimates shall never be entered as results.
+
+Every ratified figure shall carry the machine that produced it. Because the reference machine (§2.3) is more capable than the 8 GB laptop §2.2 positions the product for, no ratified figure may be quoted as a guarantee on user hardware. See R-9.
 
 ### 4.2 Usability and responsiveness
 
@@ -310,6 +313,8 @@ NFR-3.1 and NFR-3.2 exist because "your scripts never leave your machine" is a p
 | R-6 | int8 quantisation degrades quality unacceptably | Low | Medium | A/B listening test at M0; fall back to fp32 |
 | R-7 | Product is judged against ElevenLabs on expressiveness and found wanting | High | Medium | Positioning (§1.3); never claim expressive parity; compete on cost, privacy, offline, and control |
 | R-8 | Upstream `kokoro-en` changes API between versions | Medium | Low | Pin the version; treat upgrades as deliberate changes with a regression run |
+| R-9 | Ratified performance targets describe hardware more capable than the target user's | Certain | Medium | The §2.3 reference machine has 12 threads and 15 GiB against the 8 GB / 4-core laptop of §2.2. Every figure in `M0-baseline.md` is labelled with its machine and none is quoted as a user-hardware guarantee. A constrained re-run (`taskset` to 4 cores, 8 GiB cgroup cap) remains available |
+| R-10 | User script text reaches the process table via `kokoro-en`'s espeak subprocess | Certain if unguarded | High | `guards::enforce_no_subprocess_g2p()` sets `KOKORO_ESPEAK_NG=0` before any G2P call; proven by the argv canary test in `spike/src/leaktest.rs`. Must be carried into production code at Phase 1 |
 
 ---
 
@@ -320,4 +325,4 @@ NFR-3.1 and NFR-3.2 exist because "your scripts never leave your machine" is a p
 3. Which Kokoro voices ship in v1.0, and is the licence manifest complete? (NFR-5.5)
 4. Is int8 or fp32 the shipping precision? (A-4)
 5. What is the distribution and upgrade channel, given no auto-update? (NFR-6.7)
-6. Is TextAudible a Sokrab product or personally owned? This determines the licensing and release model and is not a technical question.
+6. Is TextAudible a Sokrab product or personally owned? `LICENSE.md` is a proprietary single-user EULA, © 2026 David TUMUSIME, which answers this in practice as a personally-owned commercial product. Confirmation still required, since it sets the release model.
