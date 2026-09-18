@@ -12,7 +12,9 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  RUSTFLAGS: -D warnings
+  # Deliberately NOT setting RUSTFLAGS: -D warnings globally. It applies to
+  # dependencies too, so a warning in ort or kokoro-en would fail our build for
+  # code we do not control. Our own lint gate is the explicit clippy flag below.
 
 jobs:
   lint:
