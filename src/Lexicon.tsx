@@ -74,9 +74,10 @@ export default function Lexicon({
       <h2>Pronunciations</h2>
       <p className="hint">
         Fix a name the voice gets wrong. Spell it out using{" "}
-        <strong>real words</strong> — <em>Shopify</em> becomes{" "}
-        <em>Shop if eye</em>, <em>Kahneman</em> becomes <em>Con uh man</em>.
-        Made-up spellings get read letter by letter, so listen before you save.
+        <strong>real words</strong>: <em>Shopify</em> becomes{" "}
+        <em>Shop if eye</em>, and <em>Kahneman</em> becomes{" "}
+        <em>Con uh man</em>. Made up spellings get read letter by letter, so
+        listen before you save.
       </p>
 
       <div className="row">
@@ -95,7 +96,7 @@ export default function Lexicon({
             value={respelling}
             onChange={(e) => setRespelling(e.target.value)}
             placeholder="Shop if eye"
-            title="Use real words — made-up spellings are read letter by letter."
+            title="Use real words. Made up spellings are read letter by letter."
             spellCheck={false}
           />
         </label>

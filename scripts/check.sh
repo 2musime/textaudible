@@ -133,6 +133,16 @@ else
     echo "ok"
 fi
 
+# House style: no em dashes in anything the user reads.
+printf '  %-34s' "no em dashes in UI copy"
+if grep -rlq "\xe2\x80\x94" src/ 2>/dev/null; then
+    echo "FAIL"
+    grep -rn "\xe2\x80\x94" src/ 2>/dev/null | head -5 | sed 's/^/      /'
+    fail=1
+else
+    echo "ok"
+fi
+
 # C5: no user text in logs or temp files. Guards against a regression where the
 # espeak subprocess path is reopened.
 printf '  %-34s' "C5 espeak guard present"

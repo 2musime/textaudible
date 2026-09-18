@@ -93,7 +93,7 @@ export default function Studio({
       <h2>Script</h2>
       <p className="hint">
         One line per row. Each becomes its own WAV file, numbered in order.
-        Rendering a long script takes several minutes — you can cancel at any
+        Rendering a long script takes several minutes. You can cancel at any
         point.
       </p>
 
@@ -109,7 +109,7 @@ export default function Studio({
 
       <div className="row">
         <label className="field">
-          <span className="label">Speed — {speed.toFixed(2)}×</span>
+          <span className="label">Speed: {speed.toFixed(2)}x</span>
           <input
             type="range"
             min={0.5}
@@ -121,7 +121,7 @@ export default function Studio({
           />
         </label>
         <label className="field">
-          <span className="label">Pause after each line — {pauseMs} ms</span>
+          <span className="label">Pause after each line: {pauseMs} ms</span>
           <input
             type="range"
             min={0}
