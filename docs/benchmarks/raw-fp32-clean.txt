@@ -1,0 +1,24 @@
+ 13:55:11 up  4:14,  1 user,  load average: 2.96, 4.09, 3.20
+== M0 benchmark ==
+host ... 12 logical CPUs
+=== fp32 (model.onnx) ===
+model load ............. 0.95s
+RSS before / after load  10 MB / 438 MB
+resident model cost .... 428 MB
+corpus ................. 12 lines, 37.2s audio
+single-stream .......... median 13.69s  RTF 0.367  (runs: 13.69, 13.56, 14.55)
+shared engine (one Arc<Mutex<Session>>):
+    tasks   median s      RTF    speedup
+        2      14.47    0.388      0.95x
+        4      14.61    0.392      0.94x
+        8      14.88    0.399      0.92x
+       12      14.04    0.377      0.98x
+per-worker engines (N independent sessions):
+  workers   median s      RTF    speedup     RSS MB
+        2      10.01    0.269      1.37x       1027
+        4      11.14    0.299      1.23x       1785
+        8      10.11    0.271      1.35x       3277
+RSS at end ............. 3256 MB
+=== EXIT 0 ===
+
+[exited with code 0]
