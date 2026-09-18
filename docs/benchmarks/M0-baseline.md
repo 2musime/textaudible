@@ -333,3 +333,8 @@ target on a ~1 GB budget.
   "verifiable by reading the config" story. Pin or vendor at Phase 3.
 - **int8 concurrency sweep** — not measured; int8 was ruled out on single-stream
   speed.
+- **CI had never run.** `ci.yml` and `release.yml` were 0-byte files from the
+  initial commit. GitHub registers workflows from the default branch, so those
+  invalid files failed every Actions run at startup, on every branch, before any
+  job began. Fixed by PR #2. Until the first green run, the licence gate was
+  verified only locally.
