@@ -4,6 +4,8 @@
 //! (C1) and writes user text only to files the user explicitly asked for (C5).
 
 pub mod audio;
+pub mod batch;
+pub mod cache;
 pub mod commands;
 pub mod engine;
 pub mod error;
@@ -33,6 +35,8 @@ pub fn run() {
             commands::lexicon_set,
             commands::lexicon_remove,
             commands::preview_pronunciation,
+            commands::render_script,
+            commands::cancel_render,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

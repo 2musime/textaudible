@@ -8,12 +8,22 @@
 //! the UI thread never blocks (C3, NFR-2.1). Until it finishes, commands report
 //! "still starting up" rather than hanging.
 
+use crate::batch::Cancel;
+use crate::cache::SynthesisCache;
 use crate::commands::EngineStatus;
 use crate::engine::{KokoroEngine, SynthesisEngine};
 use crate::lexicon::{Entry, Lexicon};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tokio::sync::RwLock;
+
+/// M0 measured the optimum at two engines: 1.37x against one, while four and
+/// eight add nothing and cost 1.8-3.3 GB.
+const POOL_SIZE: usize = 2;
+
+/// Roughly a 200-line script at 3 s per line. Bounded so a long session cannot
+/// grow without limit (NFR-1.8).
+const CACHE_ENTRIES: usize = 256;
 
 #[derive(Default)]
 struct Inner {
@@ -22,11 +32,32 @@ struct Inner {
     error: Option<String>,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct AppState {
     inner: Arc<RwLock<Inner>>,
     lexicon: Arc<RwLock<Lexicon>>,
     lexicon_path: Arc<RwLock<Option<PathBuf>>>,
+    /// Second engine for batch rendering, loaded on first use. Keeping it lazy
+    /// holds idle memory at the measured 603 MB rather than ~1031 MB, which
+    /// matters on the 8 GB laptops the product targets.
+    pool: Arc<RwLock<Vec<Arc<KokoroEngine>>>>,
+    model_paths: Arc<RwLock<Option<(PathBuf, PathBuf)>>>,
+    cache: Arc<Mutex<SynthesisCache>>,
+    cancel: Arc<RwLock<Option<Cancel>>>,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self {
+            inner: Arc::default(),
+            lexicon: Arc::default(),
+            lexicon_path: Arc::default(),
+            pool: Arc::default(),
+            model_paths: Arc::default(),
+            cache: Arc::new(Mutex::new(SynthesisCache::new(CACHE_ENTRIES))),
+            cancel: Arc::default(),
+        }
+    }
 }
 
 impl AppState {
@@ -66,6 +97,12 @@ impl AppState {
         Ok(())
     }
 
+    /// A copy for a render to use, so edits mid-render cannot change the
+    /// pronunciation partway through a script.
+    pub async fn lexicon_snapshot(&self) -> Lexicon {
+        self.lexicon.read().await.clone()
+    }
+
     pub async fn lexicon_entries(&self) -> Vec<Entry> {
         self.lexicon.read().await.entries()
     }
@@ -78,12 +115,77 @@ impl AppState {
 
     pub async fn set_lexicon_entry(&self, word: &str, respelling: &str) -> Result<(), String> {
         self.lexicon.write().await.set(word, respelling)?;
+        self.invalidate_cache();
         self.persist_lexicon().await
     }
 
     pub async fn remove_lexicon_entry(&self, word: &str) -> Result<(), String> {
         self.lexicon.write().await.remove(word);
+        self.invalidate_cache();
         self.persist_lexicon().await
+    }
+
+    /// Cached audio is keyed on the text after substitution, so a lexicon
+    /// change would otherwise keep serving the old pronunciation.
+    fn invalidate_cache(&self) {
+        if let Ok(mut c) = self.cache.lock() {
+            c.clear();
+        }
+    }
+
+    // --- Batch rendering ---
+
+    pub fn cache(&self) -> Arc<Mutex<SynthesisCache>> {
+        Arc::clone(&self.cache)
+    }
+
+    /// Engines for a batch render, growing the pool to [`POOL_SIZE`] on first
+    /// use. Returns whatever is available rather than failing: rendering with
+    /// one engine is slower, not broken.
+    pub async fn render_pool(&self) -> Vec<Arc<KokoroEngine>> {
+        {
+            let pool = self.pool.read().await;
+            if pool.len() >= POOL_SIZE {
+                return pool.clone();
+            }
+        }
+
+        let Some(primary) = self.engine().await else {
+            return vec![];
+        };
+        let mut pool = self.pool.write().await;
+        if pool.is_empty() {
+            pool.push(primary);
+        }
+
+        if pool.len() < POOL_SIZE {
+            let paths = self.model_paths.read().await.clone();
+            if let Some((model, voices)) = paths {
+                match KokoroEngine::load(&model, &voices).await {
+                    Ok(extra) => pool.push(Arc::new(extra)),
+                    // One engine still renders; say so in the log rather than
+                    // failing the job.
+                    Err(e) => eprintln!("second render engine unavailable: {e}"),
+                }
+            }
+        }
+        pool.clone()
+    }
+
+    pub async fn begin_render(&self) -> Cancel {
+        let token = Cancel::default();
+        *self.cancel.write().await = Some(token.clone());
+        token
+    }
+
+    pub async fn cancel_render(&self) {
+        if let Some(c) = self.cancel.read().await.as_ref() {
+            c.cancel();
+        }
+    }
+
+    pub async fn end_render(&self) {
+        *self.cancel.write().await = None;
     }
 
     async fn persist_lexicon(&self) -> Result<(), String> {
@@ -98,6 +200,7 @@ impl AppState {
 
     /// Load the model in the background and publish the outcome.
     pub async fn load(&self, model: PathBuf, voices: PathBuf) {
+        *self.model_paths.write().await = Some((model.clone(), voices.clone()));
         match KokoroEngine::load(&model, &voices).await {
             Ok(engine) => {
                 let mut guard = self.inner.write().await;

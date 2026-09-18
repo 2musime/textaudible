@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import Lexicon from "./Lexicon";
+import Studio from "./Studio";
 import {
   engineStatus,
   previewLine,
@@ -192,6 +193,12 @@ export default function App() {
           <button onClick={onChooseFolder}>Choose…</button>
         </div>
       </section>
+
+      <Studio
+        voice={voice}
+        exportDir={exportDir}
+        ready={Boolean(engine?.ready)}
+      />
 
       <Lexicon voice={voice} ready={Boolean(engine?.ready)} />
 

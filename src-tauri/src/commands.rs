@@ -5,11 +5,12 @@
 //! The frontend holds no shell permission and no network permission
 //! (NFR-3.7, C1); these commands are its only way to reach the backend.
 
+use crate::batch::{self, BatchRequest, LineOutcome, LineSpec, Progress};
 use crate::engine::{Audio, SynthesisEngine, SynthesisRequest};
 use crate::lexicon::Entry;
 use crate::state::AppState;
 use serde::Serialize;
-use tauri::State;
+use tauri::{Emitter, State};
 
 /// What the UI needs to render the engine's status without knowing about
 /// Kokoro, models or file paths.
@@ -177,4 +178,74 @@ pub async fn preview_pronunciation(
         duration_secs: audio.duration_secs(),
         elapsed_secs: elapsed,
     })
+}
+
+// --- Batch rendering (FR-2.4 to FR-2.7, FR-4.5 to FR-4.9) ---
+
+/// Progress events are pushed to the frontend under this name. The UI listens
+/// rather than polling, so a long render never blocks the interface (NFR-2.1).
+pub const RENDER_PROGRESS: &str = "render:progress";
+
+#[tauri::command]
+pub async fn render_script(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    lines: Vec<LineSpec>,
+    voice: String,
+    export_dir: String,
+    overwrite: bool,
+) -> Result<Vec<LineOutcome>, String> {
+    if lines.is_empty() {
+        return Err("There is nothing to render. Add some lines first.".to_string());
+    }
+
+    let dir = std::path::PathBuf::from(&export_dir);
+    if !dir.is_dir() {
+        return Err(format!(
+            "The export folder {} does not exist.\nChoose an existing folder.",
+            dir.display()
+        ));
+    }
+
+    let engines = state.render_pool().await;
+    if engines.is_empty() {
+        return Err(state.load_error().unwrap_or_else(|| {
+            "The speech engine is still starting up. Try again in a moment.".into()
+        }));
+    }
+
+    // Snapshot the lexicon once: a render must be internally consistent even if
+    // the user edits a pronunciation while it runs.
+    let lexicon = state.lexicon_snapshot().await;
+
+    let cancel = state.begin_render().await;
+    let cache = state.cache();
+
+    let outcomes = batch::render(
+        BatchRequest {
+            lines,
+            voice,
+            export_dir: dir,
+            overwrite,
+        },
+        engines,
+        cache,
+        cancel,
+        move |text: &str| lexicon.apply(text),
+        move |p: Progress| {
+            // A dropped event must not abort the render; the summary still
+            // arrives through the command's return value.
+            let _ = app.emit(RENDER_PROGRESS, &p);
+        },
+    )
+    .await;
+
+    state.end_render().await;
+    Ok(outcomes)
+}
+
+#[tauri::command]
+pub async fn cancel_render(state: State<'_, AppState>) -> Result<(), String> {
+    state.cancel_render().await;
+    Ok(())
 }
