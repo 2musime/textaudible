@@ -1,4 +1,6 @@
-//! Constraint C5 enforcement: keep user text out of the process table.
+//! Process-wide runtime guards, applied before any engine work.
+//!
+//! # C5: keep user text out of the process table
 //!
 //! `kokoro-en` compiles `src/g2p/espeak_cli.rs` unconditionally — the module is
 //! NOT gated behind the `g2p-espeak` cargo feature. At runtime it shells out to
@@ -44,6 +46,38 @@ pub fn system_espeak_present() -> bool {
         .unwrap_or(false)
 }
 
+/// Pin ONNX Runtime to the CPU execution provider.
+///
+/// `kokoro-en` hardcodes the `cuda`, `directml` and `coreml` features on `ort`
+/// (they are not optional in its manifest), and defaults to
+/// `KOKORO_ORT_PROVIDER=auto`, which tries CUDA first. On a machine without the
+/// CUDA runtime that attempt fails and the crate prints a multi-line
+/// ONNXRuntimeError to stderr before falling back to CPU:
+///
+/// ```text
+/// kokoro ort | CUDA unavailable: ... libcublasLt.so.13: cannot open shared
+/// object file ... kokoro ort | falling back to CPU provider
+/// ```
+///
+/// TextAudible targets 8 GB laptops with no GPU, so the attempt can never
+/// succeed for our users. It costs load time and, worse, emits raw library
+/// error text that NFR-2.5 forbids surfacing. Setting `cpu` skips it.
+///
+/// Note for Phase 1: kokoro-en writes these lines with `eprintln!` rather than
+/// the `log` crate, so the GUI build must capture stderr rather than rely on a
+/// log filter.
+pub fn force_cpu_provider() {
+    unsafe {
+        std::env::set_var("KOKORO_ORT_PROVIDER", "cpu");
+    }
+}
+
+/// Apply every guard. Call once, before any engine or G2P work.
+pub fn apply_all() {
+    enforce_no_subprocess_g2p();
+    force_cpu_provider();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -69,6 +103,15 @@ mod tests {
             std::env::var("KOKORO_G2P_DISABLE_EXTERNAL").ok().as_deref(),
             Some("1"),
             "setting this degrades OOV handling to letter-spelling"
+        );
+    }
+
+    #[test]
+    fn cpu_provider_is_pinned() {
+        force_cpu_provider();
+        assert_eq!(
+            std::env::var("KOKORO_ORT_PROVIDER").ok().as_deref(),
+            Some("cpu")
         );
     }
 

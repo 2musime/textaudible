@@ -10,7 +10,7 @@
 //! through G2P and checks whether the canary appears in the recorded arguments.
 //!
 //! Run unguarded on purpose: this is the control that shows what the guard in
-//! `espeak_guard` is preventing.
+//! `guards` is preventing.
 
 use anyhow::{Context, Result};
 use std::fs;
