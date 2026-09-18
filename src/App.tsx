@@ -158,7 +158,7 @@ export default function App() {
         </label>
 
         <label className="field">
-          <span className="label">Speed — {speed.toFixed(2)}×</span>
+          <span className="label">Speed: {speed.toFixed(2)}x</span>
           <input
             type="range"
             min={0.5}
