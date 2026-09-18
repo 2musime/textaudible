@@ -284,7 +284,7 @@ NFR-3.1 and NFR-3.2 exist because "your scripts never leave your machine" is a p
 | Integration | Full synthesis round-trip producing a valid, non-silent `.wav`; cache hit/miss behaviour; lexicon persistence |
 | Fault injection | Missing model, corrupt model, model/config mismatch, disk full, read-only export path, cancellation mid-render, engine timeout |
 | Performance | The §4.1 suite, per milestone, against ratified baselines |
-| Security | Packet-capture assertion, capabilities-manifest assertion, adversarial path fixtures, log canary test, `cargo deny` licence check |
+| Security | Network-isolation assertion (`scripts/verify-offline.sh`, recorded in `docs/benchmarks/C1-network-evidence.md`), capabilities-manifest assertion, adversarial path fixtures, log canary test, `cargo deny` licence check |
 | Vocabulary | A creator-vocabulary gauntlet — names, brands, acronyms, product model numbers, prices, dates — with failures tracked as a regression corpus |
 | Acceptance | Clean-machine install and first-run walkthrough on both platforms |
 
@@ -318,6 +318,7 @@ NFR-3.1 and NFR-3.2 exist because "your scripts never leave your machine" is a p
 | R-8 | Upstream `kokoro-en` changes API between versions | Medium | Low | Pin the version; treat upgrades as deliberate changes with a regression run |
 | R-9 | Ratified performance targets describe hardware more capable than the target user's | Certain | Medium | The §2.3 reference machine has 12 threads and 15 GiB against the 8 GB / 4-core laptop of §2.2. Every figure in `M0-baseline.md` is labelled with its machine and none is quoted as a user-hardware guarantee. A constrained re-run (`taskset` to 4 cores, 8 GiB cgroup cap) remains available |
 | R-11 | No hosted CI, so Windows artefacts have no build path | Certain | High | NFR-4.4 assumed a Windows CI runner. Without one, Windows v1.0 needs a Windows machine or VM, a paid Actions plan, or deferral to v1.1. **Decision required before Phase 3**; does not block Phases 1–2 |
+| R-12 | A CUDA/TensorRT ONNX Runtime is linked into a CPU-only product, carrying non-permissive NVIDIA provider libraries into the build tree | Certain until fixed | Medium | `kokoro-en` v0.1.5 declares `ort` with `coreml, cuda, directml, lax-feature-matching` outside any cargo feature, so `--no-default-features` cannot remove them. The deb and rpm were verified clean, so nothing non-permissive has shipped, but the exposure is one bundler change away. Fix is to pin a CPU-only ONNX Runtime via `ORT_LIB_PATH`, which also closes the D-7 vendoring item. See `docs/benchmarks/C1-network-evidence.md` |
 | R-10 | User script text reaches the process table via `kokoro-en`'s espeak subprocess | Certain if unguarded | High | `guards::enforce_no_subprocess_g2p()` sets `KOKORO_ESPEAK_NG=0` before any G2P call; proven by the argv canary test in `spike/src/leaktest.rs`. Must be carried into production code at Phase 1 |
 
 ---
