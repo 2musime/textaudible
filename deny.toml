@@ -1,0 +1,91 @@
+# Licence and dependency gate — SRS C-1, NFR-5.1, NFR-5.2, risk R-3.
+#
+# A copyleft dependency makes TextAudible unsellable and cannot be undone once
+# distributed. This gate runs in CI on every push so a GPL crate cannot enter
+# quietly through a transitive dependency or a default cargo feature, which is
+# exactly how kokoro-en's default `g2p-espeak` feature pulls GPL espeak-ng.
+
+[graph]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+]
+all-features = false
+
+[licenses]
+# Permissive only. Anything not listed here fails the build.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Zlib",
+    "MPL-2.0",
+    "CC0-1.0",
+    "BSL-1.0",
+    "Unlicense",
+
+    # --- Reviewed exceptions, both surfaced by the gate on its first run ---
+
+    # WTFPL — language-tokenizer v0.1.0, a RUNTIME dependency that ships in the
+    # binary, reached via misaki-rs -> kokoro-en. FSF Free/Libre and
+    # GPL-compatible, imposing no conditions at all: strictly more permissive
+    # than MIT, with no attribution or copyleft obligation. It satisfies C-1's
+    # "or equivalently permissive". One caveat worth recording: unlike MIT and
+    # Apache-2.0 it carries no warranty disclaimer, and some corporate legal
+    # teams reject it on name alone. Flagged for the product owner; not a
+    # technical blocker.
+    "WTFPL",
+
+    # CDLA-Permissive-2.0 — webpki-root-certs, a BUILD-ONLY dependency of ureq
+    # under ort-sys, used to fetch prebuilt ONNX Runtime at build time. It does
+    # not ship in the distributed artefact (absent from `cargo tree -e normal`).
+    # Permissive data licence; no downstream obligation.
+    "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.9
+# Fail on any crate whose licence cannot be determined, rather than skipping it.
+unused-allowed-license = "allow"
+
+[[licenses.exceptions]]
+# Workspace crates are proprietary and not published.
+name = "spike"
+allow = ["LicenseRef-Proprietary"]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+
+# LOAD-BEARING, not belt-and-braces. Verified 18 Sep 2026: espeak-rs 0.1.9 and
+# espeak-rs-sys 0.1.9 both declare `license = "MIT"` in their Cargo.toml while
+# vendoring and linking GPL-3.0 espeak-ng. Re-enabling kokoro-en's default
+# features reproduces it: `cargo deny check` reports `bans FAILED, licenses ok`.
+#
+# So `licenses` alone gives a FALSE ALL-CLEAR on the single most important
+# regression this project has to prevent. This explicit ban list is what
+# actually enforces NFR-5.2. It is the ADR-0001 Gate 2 finding — "Piper's MIT
+# header does not launder espeak-ng's GPL" — showing up in crate metadata.
+#
+# Any new phonemiser dependency must be added here by name.
+deny = [
+    { name = "espeak-rs" },
+    { name = "espeak-rs-sys" },
+    { name = "espeak-ng" },
+    { name = "espeak-ng-sys" },
+    { name = "piper-phonemize" },
+    { name = "piper-phonemize-sys" },
+    { name = "piper-rs" },
+]
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
