@@ -43,3 +43,43 @@ pub fn system_espeak_present() -> bool {
         .map(|path| std::env::split_paths(&path).any(|dir| dir.join("espeak-ng").is_file()))
         .unwrap_or(false)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The guard must produce exactly the values `espeak_cli::espeak_disabled()`
+    /// tests for. If kokoro-en ever changes that check, this fails loudly rather
+    /// than silently reopening the subprocess path.
+    #[test]
+    fn guard_sets_the_value_kokoro_en_checks_for() {
+        enforce_no_subprocess_g2p();
+        let v = std::env::var("KOKORO_ESPEAK_NG");
+        assert_eq!(v.as_deref(), Ok("0"));
+        // kokoro-en accepts "0", "off" or "false"; we must emit one of them.
+        assert!(matches!(v.as_deref(), Ok("0") | Ok("off") | Ok("false")));
+    }
+
+    /// Guards the C5 decision recorded in this module: we must NOT set
+    /// KOKORO_G2P_DISABLE_EXTERNAL, which would letter-spell every OOV word.
+    #[test]
+    fn guard_does_not_force_letter_spelling() {
+        enforce_no_subprocess_g2p();
+        assert_ne!(
+            std::env::var("KOKORO_G2P_DISABLE_EXTERNAL").ok().as_deref(),
+            Some("1"),
+            "setting this degrades OOV handling to letter-spelling"
+        );
+    }
+
+    #[test]
+    fn capability_reports_degraded_once_guarded() {
+        enforce_no_subprocess_g2p();
+        // With the guard applied, kokoro-en must not reach any espeak backend,
+        // even on a machine where espeak-ng is installed.
+        assert_eq!(
+            kokoro_en::g2p_espeak_capability(),
+            kokoro_en::G2pEspeakCapability::DegradedMisakiOnly
+        );
+    }
+}
