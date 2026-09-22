@@ -196,7 +196,7 @@ where
                 if cancel.is_cancelled() {
                     state.fail("Cancelled".into());
                 } else {
-                    render_segment(&*engine, &request, job, state, &cache).await;
+                    render_segment(&engine, &request, job, state, &cache).await;
                 }
 
                 // Whoever completes the last segment of a line owns finishing
@@ -295,8 +295,8 @@ impl LineState {
 
 /// Render one segment into its slot. Failures are recorded on the line rather
 /// than returned, because the line is only judged once all its segments land.
-async fn render_segment<E: SynthesisEngine>(
-    engine: &E,
+async fn render_segment<E: SynthesisEngine + 'static>(
+    engine: &Arc<E>,
     request: &BatchRequest,
     job: &SegmentJob,
     state: &LineState,
@@ -313,15 +313,33 @@ async fn render_segment<E: SynthesisEngine>(
         None => {
             state.all_cached.store(false, Ordering::SeqCst);
             let req = SynthesisRequest::new(job.text.clone(), &request.voice).with_speed(speed);
-            match engine.synthesize(&req).await {
-                Ok(a) => {
+
+            // Synthesis runs in its own task so an upstream panic costs one
+            // segment rather than the worker. kokoro-en 0.1.5 can panic on
+            // phoneme strings past 508 characters; `segment.rs` keeps us inside
+            // that, and this is the net under it. Without the net a panicking
+            // worker stops decrementing `remaining`, and the line it was on
+            // would never complete and never be reported.
+            let owned = Arc::clone(engine);
+            let outcome = tokio::spawn(async move { owned.synthesize(&req).await }).await;
+
+            match outcome {
+                Ok(Ok(a)) => {
                     if let Ok(mut c) = cache.lock() {
                         c.insert(key, a.clone());
                     }
                     a
                 }
-                Err(e) => {
+                Ok(Err(e)) => {
                     state.fail(e.to_string());
+                    return;
+                }
+                Err(join) => {
+                    state.fail(if join.is_panic() {
+                        "The synthesis engine failed on this text. Try shortening the line.".into()
+                    } else {
+                        format!("Synthesis did not complete: {join}")
+                    });
                     return;
                 }
             }

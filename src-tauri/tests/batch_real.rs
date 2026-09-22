@@ -210,3 +210,57 @@ async fn long_line_uses_the_whole_pool() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The input that used to crash the app, rendered end to end.
+///
+/// `kokoro-en` panics on a phoneme string of 509 characters or more. Digit runs
+/// are the fastest way there: normalisation spells them out, G2P expands that,
+/// and the ratio reaches 10x. Before `segment.rs` enforced a phoneme ceiling
+/// this killed the worker thread, and the line was never reported at all.
+#[tokio::test]
+async fn digit_heavy_text_renders_instead_of_panicking() {
+    let Some(engines) = pool(2).await else { return };
+
+    let dir = std::env::temp_dir().join(format!("ta-digits-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+
+    let lines: Vec<LineSpec> = [
+        "1234567890 1234567890 1234567890 1234567890 1234567890 1234567890 1234567890",
+        "The API costs 0.30 dollars per 1000 characters, which is 20000 words a month.",
+        "Most editors leave this setting on its default value. "
+            .repeat(12)
+            .as_str(),
+    ]
+    .iter()
+    .map(|t| LineSpec {
+        text: (*t).into(),
+        speed: 1.0,
+        pause_after_ms: 0,
+    })
+    .collect();
+
+    let outcomes = render(
+        BatchRequest {
+            lines,
+            voice: "af_heart".into(),
+            export_dir: dir.clone(),
+            overwrite: true,
+        },
+        engines,
+        Arc::new(Mutex::new(SynthesisCache::new(64))),
+        Cancel::default(),
+        |s: &str| textaudible::normalize::normalize(s),
+        |_| {},
+    )
+    .await;
+
+    for (i, outcome) in outcomes.iter().enumerate() {
+        assert!(
+            matches!(outcome, LineOutcome::Written { .. }),
+            "line {i} did not render: {outcome:?}"
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

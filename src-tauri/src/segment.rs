@@ -30,9 +30,54 @@
 ///
 /// Balances two costs pulling in opposite directions: per-call overhead, which
 /// wants few large segments, and parallelism, which wants enough segments to
-/// keep every engine busy. Kept under the 510 phoneme limit so a segment is not
-/// chunked a second time inside `kokoro-en`.
+/// keep every engine busy. This is a target, not a guarantee: the guarantee is
+/// [`MAX_PHONEMES`], enforced afterwards.
 const BUDGET: usize = 400;
+
+/// Hard ceiling on the phoneme string handed to one synthesis call.
+///
+/// # Why 508 and not 510
+///
+/// A Kokoro voice pack is 510 style vectors, one per token length, and
+/// `kokoro-en` selects one with `pack[tokens.len() - 1]`. `get_token_ids` wraps
+/// the phonemes in a leading and a trailing `0`, so a phoneme string of N
+/// characters becomes N + 2 tokens. N = 509 therefore indexes 510 into a
+/// 510-element vector and panics:
+///
+/// ```text
+/// index out of bounds: the len is 510 but the index is 510
+/// ```
+///
+/// Upstream chunks phonemes at 510 characters, two past what its own data
+/// supports, so any line long enough to be chunked can crash the app depending
+/// on where the greedy packer lands the split. 508 is the largest value that
+/// cannot. This is a real upstream defect in kokoro-en 0.1.5, which is the
+/// latest published version, so we keep our own text inside the safe range
+/// rather than wait for a fix.
+const MAX_PHONEMES: usize = 508;
+
+/// Below this many characters, skip the phoneme check.
+///
+/// The expansion from characters to phonemes is nowhere near 1:1 and cannot be
+/// judged by eye. Measured:
+///
+/// | Text | Ratio |
+/// |---|---|
+/// | `"I I I I"` | 0.12 |
+/// | ordinary prose | 0.99 |
+/// | prose with prices and dates | 1.58 |
+/// | `"1234567890123456789"` | **10.3** |
+/// | `"W"` (said "double u") | 10.0 |
+///
+/// Long digit runs are the worst case, because normalisation spells them out
+/// and then G2P expands every word of that. At the measured ceiling of 10.3,
+/// anything under 49 characters is safe; 32 holds even at 15.9, which leaves
+/// room for inputs nobody has tried yet.
+///
+/// The threshold is an optimisation, not the guarantee. Everything above it is
+/// measured properly, at 25.7 ms per G2P call, which is small beside the 0.53 s
+/// a synthesis call costs before it renders anything.
+const SKIP_G2P_BELOW: usize = 32;
 
 /// Below this, a trailing fragment is merged back into the previous segment
 /// rather than paying a whole synthesis call of its own.
@@ -48,8 +93,11 @@ pub fn segments(line: &str) -> Vec<String> {
     if trimmed.is_empty() {
         return Vec::new();
     }
+    // Short lines still go through the phoneme check below: "1234567890"
+    // repeated is only 54 characters and produces 536 phonemes, well past what
+    // a synthesis call can take. Length alone never settles it.
     if trimmed.chars().count() <= BUDGET {
-        return vec![trimmed.to_owned()];
+        return enforce_phoneme_budget(vec![trimmed.to_owned()]);
     }
 
     // kokoro-en's own splitter, so segment boundaries agree with the
@@ -94,7 +142,66 @@ pub fn segments(line: &str) -> Vec<String> {
         prev.push_str(&tail);
     }
 
+    enforce_phoneme_budget(out)
+}
+
+/// Guarantee no segment exceeds [`MAX_PHONEMES`], splitting further where it
+/// does.
+///
+/// The character budget above is a heuristic; this is the part that has to be
+/// right, because being wrong crashes the process rather than sounding odd.
+fn enforce_phoneme_budget(candidates: Vec<String>) -> Vec<String> {
+    let mut out = Vec::with_capacity(candidates.len());
+    for candidate in candidates {
+        push_within_budget(&mut out, candidate, 0);
+    }
     out
+}
+
+/// Halve a segment until its phonemes fit, or until there is nothing left to
+/// halve.
+///
+/// `depth` bounds the recursion. A single word that phonemises past the ceiling
+/// cannot be split any further, and no ordinary word comes close, so hitting
+/// the bound means the input was pathological rather than long. It is kept
+/// rather than dropped: losing the user's words silently would be worse than
+/// the failure upstream turns it into, which our caller reports as a failed
+/// line.
+fn push_within_budget(out: &mut Vec<String>, text: String, depth: usize) {
+    if depth >= 8 || phonemes_fit(&text) {
+        out.push(text);
+        return;
+    }
+    let Some((left, right)) = split_in_half(&text) else {
+        out.push(text);
+        return;
+    };
+    push_within_budget(out, left, depth + 1);
+    push_within_budget(out, right, depth + 1);
+}
+
+/// Does this text phonemise to something a synthesis call can accept?
+fn phonemes_fit(text: &str) -> bool {
+    if text.chars().count() < SKIP_G2P_BELOW {
+        return true;
+    }
+    match kokoro_en::g2p(text, false) {
+        Ok(phonemes) => phonemes.chars().count() <= MAX_PHONEMES,
+        // G2P failed here, but synthesis will run it again and fail the same
+        // way, reporting a real error. Treat only short text as fitting so a
+        // long line is still broken up rather than sent whole.
+        Err(_) => text.chars().count() <= SKIP_G2P_BELOW,
+    }
+}
+
+/// Split on the word boundary nearest the middle.
+fn split_in_half(text: &str) -> Option<(String, String)> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.len() < 2 {
+        return None;
+    }
+    let mid = words.len() / 2;
+    Some((words[..mid].join(" "), words[mid..].join(" ")))
 }
 
 /// Break a single over-long sentence on word boundaries.

@@ -460,3 +460,77 @@ sentence. Every segment then hashed to the same cache key, so all but the first
 came back free and two engines measured *slower* than one, because both raced to
 compute the same segment before either had cached it. The corpus now uses
 distinct sentences. A cache is very good at making a benchmark meaningless.
+
+---
+
+## How much text, and how long: the capacity table
+
+Added 22 September 2026 after a crash report. Two separate questions were
+tangled together: how much text the app *can* take before it breaks, and how
+much it *should* take to stay inside a tolerable wait.
+
+### The hard limit, which was undocumented and crashed
+
+A Kokoro voice pack is 510 style vectors, one per token length, selected with
+`pack[tokens.len() - 1]`. `get_token_ids` wraps the phonemes in a leading and a
+trailing token, so N phoneme characters become N + 2 tokens.
+
+| Phoneme characters | Tokens | Index used | Result |
+|---|---|---|---|
+| 508 | 510 | 509 | last valid row |
+| **509** | **511** | **510** | **panic: len is 510 but the index is 510** |
+| 510 | 512 | 511 | panic |
+
+`kokoro-en` chunks phonemes at 510 characters, two past what its own data
+supports. Any line long enough to be chunked could therefore crash the process,
+depending on where the greedy packer happened to land the split. Confirmed
+against `voices/af_heart.bin`, which is 522,240 bytes, exactly 510 x 256 x 4.
+
+This is an upstream defect in kokoro-en 0.1.5, the latest published version.
+`segment.rs` now keeps every piece at or under **508 phoneme characters**, and
+`batch.rs` runs each synthesis in its own task so that if anything upstream
+panics anyway it fails one line rather than silently losing it.
+
+### Why characters are not a usable limit
+
+There is no character count that maps to a phoneme count. Measured:
+
+| Text | Ratio, phonemes per character |
+|---|---|
+| `"I I I I I"` | 0.12 |
+| ordinary prose | 0.99 |
+| prose with prices and dates | 1.58 |
+| `"W"`, said "double u" | 10.0 |
+| `"1234567890123456789"` | **10.3** |
+
+Digit runs are the worst case: normalisation spells them out and G2P then
+expands every word of that. `"1234567890"` repeated five times is 54 characters
+and produces 536 phonemes, over the ceiling. A character budget alone cannot
+catch that, which is why the check phonemises anything over 32 characters
+instead of trusting length. G2P costs 25.7 ms per call, against the 0.53 s a
+synthesis call spends before it renders anything.
+
+### The practical limit: how much text fits in a given wait
+
+Derived from measurement, not assumed. Speech runs at **23.3 characters per
+second of audio** (3,456 characters produced 148.2 s). Effective RTF across the
+two engine pool is **0.53** on a machine also running a browser and an editor.
+Together: about **44 characters rendered per second**.
+
+Checked against a real render: 1,526 characters took 32 to 38 s, and this
+predicts 35 s.
+
+| Wait | Characters | Roughly words | Speech produced |
+|---|---|---|---|
+| **60 seconds** | ~2,600 | ~450 | ~1.9 min |
+| **3 minutes** | ~7,900 | ~1,350 | ~5.7 min |
+| **5 minutes** | ~13,200 | ~2,250 | ~9.4 min |
+
+On an idle machine, multiply by about 1.8. Closing the browser buys more than
+any change made to the code this phase.
+
+**Recommendation for the product.** A script over roughly 13,000 characters
+should be rendered in parts rather than in one sitting, and the interface should
+say so before the user commits to the wait. The render estimate in `Studio.tsx`
+was rebuilt on these constants: it previously assumed 14 characters per second
+of audio and RTF 0.565, which over-stated the wait by about 1.8x.

@@ -97,15 +97,22 @@ export default function Studio({
   const currentLine = lines[caretLine] ?? "";
 
   /**
-   * Rough render time from our own measurements: speech runs near 14
-   * characters per second of audio, and the measured effective RTF is 0.565.
+   * Rough render time, re-derived from measurement on 22 Sep 2026. Speech runs
+   * near 23.3 characters per second of audio, and the effective RTF across the
+   * two engine pool is 0.53 on a machine that is also being used for other
+   * things. Together that is about 44 characters rendered per second.
+   *
+   * The previous constants assumed 14 characters per second and RTF 0.565,
+   * which over-stated the wait by roughly 1.8x. Checked against a real render:
+   * 1526 characters took 32 to 38 seconds, and this predicts 35.
+   *
    * Deliberately vague wording, because a wrong precise number is worse than
-   * an honest approximation.
+   * an honest approximation, and an idle machine is nearly twice as fast.
    */
   const estimate = useMemo(() => {
     const chars = spoken.join(" ").length;
     if (chars === 0) return null;
-    const seconds = Math.max(1, Math.round((chars / 14) * 0.565));
+    const seconds = Math.max(1, Math.round(chars / 44));
     if (seconds < 60) return `about ${seconds} seconds`;
     const mins = Math.round(seconds / 60);
     return `about ${mins} minute${mins === 1 ? "" : "s"}`;
