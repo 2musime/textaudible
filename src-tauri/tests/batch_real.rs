@@ -137,3 +137,76 @@ async fn real_batch_renders_and_then_caches() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Does splitting a long line across the pool actually make it faster?
+///
+/// This is the measurement behind `segment.rs`. One long paragraph used to run
+/// on a single engine while the rest of the pool idled, because `kokoro-en`
+/// splits it internally and renders the pieces in sequence. Ignored by default
+/// because it costs minutes of real inference:
+///
+///     cargo test --release --test batch_real long_line -- --ignored --nocapture
+#[tokio::test]
+#[ignore]
+async fn long_line_uses_the_whole_pool() {
+    let Some(engines) = pool(2).await else { return };
+
+    // Every sentence must be distinct. A repeated sentence makes every segment
+    // hash to the same cache key, so the later segments come back free and the
+    // measurement reports the cache rather than the renderer.
+    let paragraph: String = (0..24)
+        .map(|i| format!("Point number {i} is the one that most editors overlook entirely. "))
+        .collect();
+    let dir = std::env::temp_dir().join(format!("ta-longline-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+
+    let run = |engines: Vec<Arc<KokoroEngine>>, dir: PathBuf, text: String| async move {
+        let cache = Arc::new(Mutex::new(SynthesisCache::new(64)));
+        let request = BatchRequest {
+            lines: vec![LineSpec {
+                text,
+                speed: 1.0,
+                pause_after_ms: 0,
+            }],
+            voice: "af_heart".into(),
+            export_dir: dir,
+            overwrite: true,
+        };
+        let started = Instant::now();
+        let out = render(
+            request,
+            engines,
+            cache,
+            Cancel::default(),
+            textaudible::batch::passthrough(),
+            |_| {},
+        )
+        .await;
+        (started.elapsed().as_secs_f64(), out)
+    };
+
+    // One engine is the old behaviour: no pool to spread across.
+    let one = vec![Arc::clone(&engines[0])];
+    let (solo_secs, solo) = run(one, dir.clone(), paragraph.clone()).await;
+    assert!(
+        matches!(solo[0], LineOutcome::Written { .. }),
+        "{:?}",
+        solo[0]
+    );
+
+    let (pool_secs, pooled) = run(engines, dir.clone(), paragraph.clone()).await;
+    assert!(
+        matches!(pooled[0], LineOutcome::Written { .. }),
+        "{:?}",
+        pooled[0]
+    );
+
+    let chars = paragraph.chars().count();
+    eprintln!("\n  long line, {chars} chars");
+    eprintln!("  one engine ....... {solo_secs:.2}s");
+    eprintln!("  two engines ...... {pool_secs:.2}s");
+    eprintln!("  speedup .......... {:.2}x\n", solo_secs / pool_secs);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -12,6 +12,7 @@ pub mod error;
 pub mod guards;
 pub mod lexicon;
 pub mod normalize;
+pub mod segment;
 pub mod state;
 
 use state::AppState;
