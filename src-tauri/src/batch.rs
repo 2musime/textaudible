@@ -14,10 +14,28 @@
 //!
 //! So the pool is deliberately small, and work is pulled from a shared counter
 //! rather than pre-chunked, so a slow line does not leave one worker idle.
+//!
+//! # Why the unit of work is a segment, not a line
+//!
+//! A line used to be the unit, which meant a script of one long paragraph ran
+//! on exactly one engine while the rest of the pool sat idle. `kokoro-en`
+//! splits such a line internally and then renders the pieces one after another
+//! on a single session, so the work was divisible all along, just not anywhere
+//! the pool could reach it.
+//!
+//! Now `segment::segments` divides each line first and the queue holds
+//! segments. Short lines produce exactly one segment each and behave as before.
+//! A long line produces several that render at the same time and are joined
+//! back in order, so the file written is the same file, sooner.
+//!
+//! A line's outcome is emitted by whichever worker finishes that line's last
+//! segment, so progress still arrives as the render proceeds rather than in one
+//! burst at the end.
 
 use crate::audio::{self};
 use crate::cache::{CacheKey, SynthesisCache};
 use crate::engine::{Audio, SAMPLE_RATE, SynthesisEngine, SynthesisRequest};
+use crate::segment;
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -120,42 +138,80 @@ where
     on_progress(Progress::Started { total });
 
     let outcomes: Arc<Mutex<Vec<Option<LineOutcome>>>> = Arc::new(Mutex::new(vec![None; total]));
-    let next = Arc::new(AtomicUsize::new(0));
     let request = Arc::new(request);
     let prepare: Arc<dyn Fn(&str) -> String + Send + Sync> = Arc::new(prepare);
     let on_progress = Arc::new(on_progress);
 
-    let worker_count = engines.len().max(1).min(total.max(1));
+    // Plan the whole render up front. Blank lines never reach a worker: they
+    // are reported here and contribute no segments.
+    let mut jobs: Vec<SegmentJob> = Vec::new();
+    let mut lines: Vec<LineState> = Vec::with_capacity(total);
+    for (index, line) in request.lines.iter().enumerate() {
+        let spoken = prepare(&line.text);
+        let pieces = segment::segments(&spoken);
+        if pieces.is_empty() {
+            let outcome = LineOutcome::Skipped {
+                reason: "Blank line".into(),
+            };
+            if let Ok(mut slot) = outcomes.lock() {
+                slot[index] = Some(outcome.clone());
+            }
+            on_progress(Progress::Line { index, outcome });
+            lines.push(LineState::default());
+            continue;
+        }
+        lines.push(LineState::with_parts(pieces.len()));
+        for (seq, text) in pieces.into_iter().enumerate() {
+            jobs.push(SegmentJob { index, seq, text });
+        }
+    }
+
+    let jobs = Arc::new(jobs);
+    let lines = Arc::new(lines);
+    let next = Arc::new(AtomicUsize::new(0));
+
+    let worker_count = engines.len().max(1).min(jobs.len().max(1));
     let mut handles = Vec::with_capacity(worker_count);
 
     for engine in engines.into_iter().take(worker_count) {
-        let (next, outcomes, request, cache, cancel, prepare, on_progress) = (
+        let (next, jobs, lines, outcomes, request, cache, cancel, on_progress) = (
             Arc::clone(&next),
+            Arc::clone(&jobs),
+            Arc::clone(&lines),
             Arc::clone(&outcomes),
             Arc::clone(&request),
             Arc::clone(&cache),
             cancel.clone(),
-            Arc::clone(&prepare),
             Arc::clone(&on_progress),
         );
 
         handles.push(tokio::spawn(async move {
             loop {
-                let index = next.fetch_add(1, Ordering::SeqCst);
-                if index >= request.lines.len() {
+                let job_index = next.fetch_add(1, Ordering::SeqCst);
+                let Some(job) = jobs.get(job_index) else {
                     break;
-                }
-
-                let outcome = if cancel.is_cancelled() {
-                    LineOutcome::Cancelled
-                } else {
-                    render_one(&*engine, &request, index, &cache, &prepare).await
                 };
+                let state = &lines[job.index];
 
-                if let Ok(mut slot) = outcomes.lock() {
-                    slot[index] = Some(outcome.clone());
+                if cancel.is_cancelled() {
+                    state.fail("Cancelled".into());
+                } else {
+                    render_segment(&*engine, &request, job, state, &cache).await;
                 }
-                on_progress(Progress::Line { index, outcome });
+
+                // Whoever completes the last segment of a line owns finishing
+                // it. `fetch_sub` returning 1 happens exactly once per line, so
+                // no lock is needed to decide that.
+                if state.remaining.fetch_sub(1, Ordering::SeqCst) == 1 {
+                    let outcome = finish_line(&request, job.index, state, cancel.is_cancelled());
+                    if let Ok(mut slot) = outcomes.lock() {
+                        slot[job.index] = Some(outcome.clone());
+                    }
+                    on_progress(Progress::Line {
+                        index: job.index,
+                        outcome,
+                    });
+                }
             }
         }));
     }
@@ -196,46 +252,126 @@ where
     finals
 }
 
-async fn render_one<E: SynthesisEngine>(
-    engine: &E,
-    request: &BatchRequest,
+/// One synthesisable piece of one line.
+struct SegmentJob {
     index: usize,
-    cache: &Arc<Mutex<SynthesisCache>>,
-    prepare: &Arc<dyn Fn(&str) -> String + Send + Sync>,
-) -> LineOutcome {
-    let line = &request.lines[index];
+    seq: usize,
+    text: String,
+}
 
-    if line.text.trim().is_empty() {
-        return LineOutcome::Skipped {
-            reason: "Blank line".into(),
-        };
+/// Where a line's segments accumulate until the line is complete.
+#[derive(Default)]
+struct LineState {
+    /// Rendered audio per segment, in script order. `None` means that segment
+    /// failed, which fails the line.
+    parts: Mutex<Vec<Option<Audio>>>,
+    /// Counts down to zero as segments land. The worker that takes it to zero
+    /// assembles and writes the line.
+    remaining: AtomicUsize,
+    /// Set by the first segment that fails, so the line reports a real reason
+    /// rather than a generic one.
+    error: Mutex<Option<String>>,
+    /// True only while every segment so far came from the cache, which is what
+    /// "cached" means for a line made of several pieces.
+    all_cached: AtomicBool,
+}
+
+impl LineState {
+    fn with_parts(n: usize) -> Self {
+        Self {
+            parts: Mutex::new(vec![None; n]),
+            remaining: AtomicUsize::new(n),
+            error: Mutex::new(None),
+            all_cached: AtomicBool::new(true),
+        }
     }
 
-    let spoken = prepare(&line.text);
-    let key = CacheKey::new(&spoken, &request.voice, line.speed);
+    fn fail(&self, reason: String) {
+        if let Ok(mut slot) = self.error.lock() {
+            slot.get_or_insert(reason);
+        }
+    }
+}
+
+/// Render one segment into its slot. Failures are recorded on the line rather
+/// than returned, because the line is only judged once all its segments land.
+async fn render_segment<E: SynthesisEngine>(
+    engine: &E,
+    request: &BatchRequest,
+    job: &SegmentJob,
+    state: &LineState,
+    cache: &Arc<Mutex<SynthesisCache>>,
+) {
+    let speed = request.lines[job.index].speed;
+    // Keyed on the segment, not the line, so an edit to one sentence of a long
+    // paragraph still hits the cache for every other sentence in it.
+    let key = CacheKey::new(&job.text, &request.voice, speed);
 
     let cached = cache.lock().ok().and_then(|mut c| c.get(&key));
-    let (audio, from_cache) = match cached {
-        Some(a) => (a, true),
+    let audio = match cached {
+        Some(a) => a,
         None => {
-            let req = SynthesisRequest::new(spoken, &request.voice).with_speed(line.speed);
+            state.all_cached.store(false, Ordering::SeqCst);
+            let req = SynthesisRequest::new(job.text.clone(), &request.voice).with_speed(speed);
             match engine.synthesize(&req).await {
                 Ok(a) => {
                     if let Ok(mut c) = cache.lock() {
                         c.insert(key, a.clone());
                     }
-                    (a, false)
+                    a
                 }
                 Err(e) => {
-                    return LineOutcome::Failed {
-                        error: e.to_string(),
-                    };
+                    state.fail(e.to_string());
+                    return;
                 }
             }
         }
     };
 
-    let audio = with_pause(audio, line.pause_after_ms);
+    if let Ok(mut parts) = state.parts.lock()
+        && let Some(slot) = parts.get_mut(job.seq)
+    {
+        *slot = Some(audio);
+    }
+}
+
+/// Join a line's segments and write the file.
+fn finish_line(
+    request: &BatchRequest,
+    index: usize,
+    state: &LineState,
+    cancelled: bool,
+) -> LineOutcome {
+    if cancelled {
+        return LineOutcome::Cancelled;
+    }
+    if let Ok(err) = state.error.lock()
+        && let Some(e) = err.clone()
+    {
+        return LineOutcome::Failed { error: e };
+    }
+
+    let Ok(parts) = state.parts.lock() else {
+        return LineOutcome::Failed {
+            error: "Internal error joining rendered audio".into(),
+        };
+    };
+
+    // Segments concatenate by plain append, which is what kokoro-en does with
+    // its own internal chunks, so a split line sounds like an unsplit one.
+    let mut samples: Vec<f32> = Vec::new();
+    for part in parts.iter() {
+        let Some(audio) = part else {
+            return LineOutcome::Failed {
+                error: "A part of this line did not render".into(),
+            };
+        };
+        samples.extend_from_slice(&audio.samples);
+    }
+    drop(parts);
+
+    let line = &request.lines[index];
+    let audio = with_pause(Audio { samples }, line.pause_after_ms);
     let name = audio::line_filename(index, &line.text);
 
     let path = match audio::resolve_export_path(&request.export_dir, &name) {
@@ -250,7 +386,7 @@ async fn render_one<E: SynthesisEngine>(
     match audio::write_wav(&path, &audio, request.overwrite) {
         Ok(()) => LineOutcome::Written {
             path: path.display().to_string(),
-            cached: from_cache,
+            cached: state.all_cached.load(Ordering::SeqCst),
         },
         Err(e) => LineOutcome::Failed {
             error: e.to_string(),
