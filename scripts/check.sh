@@ -103,6 +103,30 @@ else
     echo "ok"
 fi
 
+# C2 / SRS R-12: the linked ONNX Runtime must be the CPU-only build. kokoro-en
+# declares ort with coreml/cuda/directml outside any cargo feature, so without
+# ORT_LIB_PATH pinning a CPU build, ort-sys links a CUDA/TensorRT ONNX Runtime
+# and drops NVIDIA provider shared objects into target/. Nothing non-permissive
+# has ever shipped, but this is what keeps it that way.
+printf '  %-34s' "ONNX Runtime is CPU-only"
+ort_problems=""
+if ! grep -q 'ORT_LIB_PATH' .cargo/config.toml 2>/dev/null; then
+    ort_problems="$ort_problems no ORT_LIB_PATH in .cargo/config.toml;"
+fi
+# grep -c, not grep -q: pipefail plus SIGPIPE makes -q report failure on a match.
+gpu_libs=$(ls target/*/libonnxruntime_providers_*.so 2>/dev/null | grep -c . || true)
+if [ "${gpu_libs:-0}" != "0" ]; then
+    ort_problems="$ort_problems GPU provider libraries in target/;"
+fi
+if [ -n "$ort_problems" ]; then
+    echo "FAIL"
+    echo "     $ort_problems" | tr ';' '\n' | sed 's/^/     /'
+    echo "      fix: scripts/fetch-onnxruntime.sh, then rebuild"
+    fail=1
+else
+    echo "ok"
+fi
+
 # C5 / NFR-3.5: kokoro-en prints the user's script text and phonemes to stderr
 # in synthesizer.rs, guarded by #[cfg(debug_assertions)]. Release builds are
 # therefore clean (verified empirically: zero occurrences). If an upstream

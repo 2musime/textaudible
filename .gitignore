@@ -57,3 +57,9 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# --- Vendored ONNX Runtime (constraint C4: no large binaries in git) ---
+# Fetched by scripts/fetch-onnxruntime.sh and verified against
+# scripts/onnxruntime.sha256.
+vendor/
+*.a
