@@ -357,3 +357,106 @@ target on a ~1 GB budget.
   invalid files failed every Actions run at startup, on every branch, before any
   job began. Fixed by PR #2. Until the first green run, the licence gate was
   verified only locally.
+
+---
+
+## Phase 3 addendum: measured 22 September 2026
+
+Same machine. **Not idle.** Load average 7.9, with a browser, an editor and
+this session running. That difference turns out to matter more than anything
+else recorded here, so it is stated first.
+
+### RTF on a working desktop against RTF on an idle one
+
+| Condition | Single-stream RTF |
+|---|---|
+| Idle, 18 Sep (section 4.1) | 0.367 |
+| Loaded desktop, 22 Sep | **0.639** |
+
+Same corpus, same code, same machine. The gap is contention, not regression.
+CPU clocks during inference were sampled at 2.9 to 3.8 GHz mean against a
+4.7 GHz P-core rating, so the `powersave` governor is boosting and is not the
+main cause.
+
+**The 0.639 figure is the one to design and promise against.** A creator
+renders a script with a browser open. R-9 said our hardware flatters the user's;
+this says our conditions do too.
+
+### ONNX Runtime: CPU-only against the CUDA build
+
+Linking the CPU-only build was not just a licence and size fix. It is faster.
+
+| Linked runtime | Single-stream RTF |
+|---|---|
+| CUDA/TensorRT dist (what ort-sys chose) | 0.786 |
+| **CPU-only dist (pinned by us)** | **0.639** |
+
+| | Before | After |
+|---|---|---|
+| Build-time download | 183 MB | 10 MB |
+| Static library | 110 MB | 101 MB |
+| NVIDIA provider `.so` in `target/` | 4 | 0 |
+| Release binary | 85.3 MB | 83.9 MB |
+
+### Long single lines
+
+The product rendered one line as one call. `kokoro-en` splits a long line into
+510-phoneme chunks internally and then renders them one after another on a
+single session, so a pasted paragraph used one engine while the pool idled.
+
+How cost scales with the length of one line (`spike lenscan`, fp32, loaded):
+
+| chars | synth (s) | audio (s) | RTF |
+|---|---|---|---|
+| 54 | 2.84 | 2.24 | 1.267 |
+| 108 | 4.23 | 4.23 | 1.002 |
+| 432 | 15.62 | 15.60 | 1.001 |
+| 1728 | 61.10 | 61.04 | 1.001 |
+| 3456 | 148.34 | 148.21 | 1.001 |
+
+**RTF is flat at 1.001.** Length itself costs nothing extra, so there is no
+penalty to recover by splitting: the only thing splitting can buy is
+parallelism. A linear fit gives roughly **0.53 s fixed cost per synthesis call**
+plus 0.043 s per character, which is why `segment.rs` merges sentences up to
+400 characters rather than rendering one call per sentence.
+
+Splitting a 1526-character line across the two-engine pool, three runs:
+
+| Run | One engine | Two engines | Speedup |
+|---|---|---|---|
+| 1 | 41.17 s | 37.69 s | 1.09x |
+| 2 | 40.51 s | 32.06 s | 1.26x |
+| 3 | 48.66 s | 34.93 s | 1.39x |
+
+**Median 1.26x.** Real, consistent in direction, and well short of 2x. Spread is
+wide because the machine is loaded.
+
+Reproduce: `cargo test --release --test batch_real long_line -- --ignored --nocapture`
+
+### Why there is no large parallelism win left
+
+ONNX Runtime already spreads a single inference across every core. Adding
+engines mostly re-divides work that is already divided, and oversubscribes the
+CPU while doing it. Two supporting measurements:
+
+- **Pinning to the two P-cores made it slower**, 16.30 s against 13.12 s on all
+  twelve. The eight E-cores are contributing, so the cores are genuinely busy.
+- Per-worker engines on the 12-line corpus gave 1.39x at two workers and 1.63x
+  at four, against 1.37x and no gain at four when measured idle. Under load the
+  ceiling moves slightly, but it stays a ceiling.
+
+Four engines would need roughly 1.8 GB against the 1.5 GB NFR-1.7 budget, so
+`POOL_SIZE` stays at two until that target is renegotiated.
+
+**Conclusion for the roadmap.** Synthesis is compute-bound and the CPU is
+already saturated. Meaningful further speed needs a smaller or faster model, not
+more concurrency. Within v1.0 the honest levers are the 1.26x above, the cache,
+and making the wait legible rather than shorter.
+
+### A measurement trap worth recording
+
+The first version of the long-line test built its paragraph by repeating one
+sentence. Every segment then hashed to the same cache key, so all but the first
+came back free and two engines measured *slower* than one, because both raced to
+compute the same segment before either had cached it. The corpus now uses
+distinct sentences. A cache is very good at making a benchmark meaningless.
