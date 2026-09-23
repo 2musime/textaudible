@@ -5,7 +5,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use textaudible::batch::{BatchRequest, Cancel, LineOutcome, LineSpec, render};
+use textaudible::batch::{BatchRequest, Cancel, LineOutcome, LineSpec, Progress, render};
 use textaudible::cache::SynthesisCache;
 use textaudible::engine::{Audio, MockEngine, SynthesisEngine, SynthesisRequest};
 use textaudible::error::{EngineError, UiError};
@@ -151,8 +151,9 @@ fn line(text: &str) -> LineSpec {
 async fn a_render_survives_a_panicking_engine() {
     let dir = std::env::temp_dir().join(format!("ta-faults-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
-    let reported = Arc::new(AtomicUsize::new(0));
-    let counter = Arc::clone(&reported);
+    let lines_reported = Arc::new(AtomicUsize::new(0));
+    let finished = Arc::new(AtomicUsize::new(0));
+    let (lr, fin) = (Arc::clone(&lines_reported), Arc::clone(&finished));
 
     let outcomes = render(
         BatchRequest {
@@ -166,8 +167,14 @@ async fn a_render_survives_a_panicking_engine() {
         Arc::new(Mutex::new(SynthesisCache::new(8))),
         Cancel::default(),
         |s: &str| s.to_string(),
-        move |_| {
-            counter.fetch_add(1, Ordering::SeqCst);
+        move |p| match p {
+            Progress::Line { .. } => {
+                lr.fetch_add(1, Ordering::SeqCst);
+            }
+            Progress::Finished { .. } => {
+                fin.fetch_add(1, Ordering::SeqCst);
+            }
+            _ => {}
         },
     )
     .await;
@@ -179,7 +186,7 @@ async fn a_render_survives_a_panicking_engine() {
             .all(|o| matches!(o, LineOutcome::Failed { .. })),
         "{outcomes:?}"
     );
-    // Started, three lines, finished.
-    assert_eq!(reported.load(Ordering::SeqCst), 5);
+    assert_eq!(lines_reported.load(Ordering::SeqCst), 3);
+    assert_eq!(finished.load(Ordering::SeqCst), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }

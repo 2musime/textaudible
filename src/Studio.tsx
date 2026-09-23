@@ -105,6 +105,10 @@ export default function Studio({
   const [stopping, setStopping] = useState(false);
   const [stalled, setStalled] = useState(false);
   const lastProgress = useRef(0);
+  // Speech-weighted progress: estimated seconds said so far, of the total.
+  const [work, setWork] = useState({ done: 0, total: 0 });
+  const renderStarted = useRef(0);
+  const [elapsed, setElapsed] = useState(0);
   // Each preview gets a number; a reply for an older number is ignored, so
   // Stop takes effect at once even if the engine answers later.
   const previewId = useRef(0);
@@ -125,13 +129,21 @@ export default function Studio({
         setDone(0);
         setOutcomes({});
         setSummary(null);
+        setWork({ done: 0, total: 0 });
+      } else if (p.event === "planned") {
+        setWork({ done: 0, total: p.est_secs });
+      } else if (p.event === "segment") {
+        setWork({ done: p.done_secs, total: p.est_secs });
       } else if (p.event === "line") {
         setDone((d) => d + 1);
         setOutcomes((o) => ({ ...o, [p.index]: p.outcome }));
       } else {
+        const took = (Date.now() - renderStarted.current) / 1000;
         const bits = [`${p.written} file${p.written === 1 ? "" : "s"} written`];
         if (p.output_secs > 0)
-          bits.push(`${formatDuration(p.output_secs)} of speech`);
+          bits.push(
+            `${formatDuration(p.output_secs)} of speech made in ${formatDuration(took)}`,
+          );
         if (p.failed) bits.push(`${p.failed} failed`);
         if (p.limit_reached) bits.push("stopped at the length limit");
         if (p.cancelled) bits.push("stopped early");
@@ -157,7 +169,8 @@ export default function Studio({
     }
     const id = setInterval(() => {
       if (Date.now() - lastProgress.current > STALL_MS) setStalled(true);
-    }, 5_000);
+      setElapsed((Date.now() - renderStarted.current) / 1000);
+    }, 1_000);
     return () => clearInterval(id);
   }, [rendering]);
 
@@ -275,6 +288,8 @@ export default function Studio({
     setSummary(null);
     setStopping(false);
     lastProgress.current = Date.now();
+    renderStarted.current = Date.now();
+    setElapsed(0);
     setRendering(true);
     const specs: LineSpec[] = lines.map((text) => ({
       text,
@@ -320,8 +335,18 @@ export default function Studio({
           ? "longer than 30 minutes: choose a length limit"
           : null;
 
-  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-  const remaining = total > 0 && done > 0 ? total - done : null;
+  const pct =
+    work.total > 0
+      ? Math.min(100, Math.round((work.done / work.total) * 100))
+      : total > 0
+        ? Math.round((done / total) * 100)
+        : 0;
+  // Time left from this render's own throughput. Held back until there is
+  // enough of it to mean something, because an early guess swings wildly.
+  const left =
+    work.total > 0 && work.done / work.total >= 0.05 && elapsed >= 8
+      ? (elapsed * (work.total - work.done)) / work.done
+      : null;
 
   return (
     <div className="workspace">
@@ -453,9 +478,16 @@ export default function Studio({
               </div>
               <div className="progress-meta">
                 <span>
-                  {done} of {total}
+                  {formatDuration(elapsed)} so far, line {Math.min(done + 1, total)}{" "}
+                  of {total}
                 </span>
-                <span>{remaining ? `${remaining} to go` : "starting"}</span>
+                <span>
+                  {left === null
+                    ? "working out the time left"
+                    : left < 5
+                      ? "almost done"
+                      : `about ${formatDuration(left)} left`}
+                </span>
               </div>
             </div>
           )}

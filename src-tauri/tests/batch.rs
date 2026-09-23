@@ -322,3 +322,49 @@ async fn prepare_hook_is_applied_before_synthesis() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Progress moves by estimated speech, segment by segment, and ends full.
+#[tokio::test]
+async fn segment_progress_reaches_the_whole_estimate() {
+    let dir = tempdir("segments");
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&seen);
+    let long = "Most editors leave this setting on its default value. ".repeat(20);
+
+    render(
+        request(&dir, vec![line(&long), line("A short one.")]),
+        engines(2),
+        Arc::new(Mutex::new(SynthesisCache::new(16))),
+        Cancel::default(),
+        |s: &str| s.to_string(),
+        move |p| sink.lock().expect("lock").push(p),
+    )
+    .await;
+
+    let events = seen.lock().expect("lock");
+    let planned = events.iter().find_map(|e| match e {
+        Progress::Planned { segments, est_secs } => Some((*segments, *est_secs)),
+        _ => None,
+    });
+    let (segments, est) = planned.expect("a planned event");
+    assert!(segments > 2, "a long line should be several segments");
+
+    let steps: Vec<(usize, f32)> = events
+        .iter()
+        .filter_map(|e| match e {
+            Progress::Segment {
+                done, done_secs, ..
+            } => Some((*done, *done_secs)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(steps.len(), segments);
+    assert!(
+        steps
+            .windows(2)
+            .all(|w| w[1].0 > w[0].0 && w[1].1 >= w[0].1)
+    );
+    let last = steps.last().expect("steps").1;
+    assert!((last - est).abs() < 0.01, "ended at {last} of {est}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

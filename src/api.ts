@@ -155,6 +155,14 @@ export type LineOutcome =
 
 export type RenderProgress =
   | { event: "started"; total: number }
+  | { event: "planned"; segments: number; est_secs: number }
+  | {
+      event: "segment";
+      done: number;
+      segments: number;
+      done_secs: number;
+      est_secs: number;
+    }
   | { event: "line"; index: number; outcome: LineOutcome }
   | {
       event: "finished";
