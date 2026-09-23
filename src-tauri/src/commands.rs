@@ -510,3 +510,88 @@ pub async fn reset_measured_speed(state: State<'_, AppState>) -> Result<(), UiEr
     state.reset_render_rtf().await;
     Ok(())
 }
+
+// --- About (NFR-6.5) ---
+
+/// Versions of what is running, for the About page and bug reports.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AboutInfo {
+    pub app_version: &'static str,
+    pub engine: &'static str,
+    pub model: &'static str,
+    pub pronunciation: &'static str,
+    pub platform: String,
+}
+
+fn about() -> AboutInfo {
+    AboutInfo {
+        app_version: env!("CARGO_PKG_VERSION"),
+        engine: "kokoro-en 0.1.5, patched (SRS R-13)",
+        model: "Kokoro-82M v1.0, fp32 ONNX, CPU only",
+        pronunciation: "Misaki and CMUdict, with your pronunciation list",
+        platform: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
+    }
+}
+
+#[tauri::command]
+pub async fn about_info() -> Result<AboutInfo, UiError> {
+    Ok(about())
+}
+
+/// A plain-text report to paste into a support request.
+///
+/// Contains no script text, no pronunciation entries and no file paths, which
+/// can carry a user name. Only versions, machine size and choices.
+#[tauri::command]
+pub async fn diagnostics(state: State<'_, AppState>) -> Result<String, UiError> {
+    let a = about();
+    let p = state.profile();
+    let m = crate::profile::machine();
+    let s = state.settings().await;
+    let status = state.status().await;
+    let lines = [
+        format!("Textaudible {}", a.app_version),
+        format!("Platform: {}", a.platform),
+        format!("Engine: {}", a.engine),
+        format!("Model: {}", a.model),
+        format!("Voice engine ready: {}", status.ready),
+        format!("Voices installed: {}", status.voices.len()),
+        format!("Logical cores: {}", m.cpus),
+        format!(
+            "Memory: {}",
+            m.ram_gb.map_or("unknown".into(), |g| format!("{g:.1} GB"))
+        ),
+        format!(
+            "Engines: {}, threads each: {}",
+            p.engines,
+            p.options
+                .intra_threads
+                .map_or("automatic".into(), |t| t.to_string())
+        ),
+        format!(
+            "Measured speed (RTF): {}",
+            state
+                .measured_rtf()
+                .map_or("not measured".into(), |r| format!("{r:.2}"))
+        ),
+        format!(
+            "Length: {}",
+            s.limit_secs.map_or("full text".into(), |l| format!(
+                "{} min",
+                (l / 60.0).round()
+            ))
+        ),
+        format!(
+            "Output: {}",
+            if s.single_file {
+                "one file"
+            } else {
+                "file per line"
+            }
+        ),
+        format!("Speed: {:.2}, gap: {} ms", s.speed, s.pause_ms),
+        format!("Export folder chosen: {}", s.export_dir.is_some()),
+    ];
+    Ok(lines.join("\n"))
+}

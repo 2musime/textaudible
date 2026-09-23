@@ -684,3 +684,18 @@ kbd {
 .legal th, .legal td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
 .legal code { font-family: var(--mono); font-size: 12px; }
 .url { font-family: var(--mono); font-size: 12px; user-select: all; }
+
+/* --- Help and About --- */
+
+.doc { font-size: 14px; line-height: 1.6; padding-bottom: 40px; }
+.doc h1 { font-size: 18px; margin: 20px 0 4px; }
+.doc h2 { font-size: 15px; margin: 26px 0 6px; padding-top: 14px; border-top: 1px solid var(--line); }
+.doc p, .doc ul, .doc ol { margin: 6px 0; }
+.doc code { font-family: var(--mono); font-size: 12.5px; background: var(--surface); padding: 1px 5px; border-radius: 4px; user-select: all; }
+.doc table { border-collapse: collapse; font-size: 13px; margin: 8px 0; }
+.doc th, .doc td { border: 1px solid var(--line); padding: 5px 10px; text-align: left; }
+
+.about-head { flex-direction: row; align-items: center; gap: 18px; }
+.about-mark { height: 64px; width: auto; }
+.about-name { margin: 0 0 4px; font-size: 17px; font-weight: 600; }
+.segmented.four { grid-template-columns: repeat(4, 1fr); }
