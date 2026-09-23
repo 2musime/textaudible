@@ -90,6 +90,21 @@ pub enum Progress {
     Started {
         total: usize,
     },
+    /// Sent before synthesis starts, once the plan is known: how much work
+    /// the render holds, in estimated seconds of speech.
+    Planned {
+        segments: usize,
+        est_secs: f32,
+    },
+    /// One segment finished, successfully or not. `done_secs` counts the
+    /// estimated speech of every finished segment, so progress moves by how
+    /// much has been said, not by how many pieces it was cut into.
+    Segment {
+        done: usize,
+        segments: usize,
+        done_secs: f32,
+        est_secs: f32,
+    },
     Line {
         index: usize,
         outcome: LineOutcome,
@@ -190,6 +205,12 @@ where
         state.all_cached = AtomicBool::new(true);
     }
 
+    let est_total: f32 = planned.segments.iter().map(|s| s.est_secs).sum();
+    on_progress(Progress::Planned {
+        segments: planned.segments.len(),
+        est_secs: est_total,
+    });
+
     let mut seq_in_line = vec![0usize; total];
     let jobs: Vec<SegmentJob> = planned
         .segments
@@ -201,6 +222,7 @@ where
                 index: s.line,
                 seq,
                 text: s.text,
+                est_secs: s.est_secs,
             }
         })
         .collect();
@@ -215,6 +237,9 @@ where
         }),
         limit_reached: AtomicBool::new(false),
         synthesized: AtomicU64::new(0),
+        progress: Mutex::new((0, 0.0)),
+        segments: jobs.len(),
+        est_total,
         cancel,
         on_progress: Box::new(on_progress),
     });
@@ -250,6 +275,7 @@ where
                 } else {
                     render_segment(&engine, &shared, job, state, &cache).await;
                 }
+                shared.segment_done(job.est_secs);
 
                 // `fetch_sub` returning 1 happens exactly once per line.
                 if state.remaining.fetch_sub(1, Ordering::SeqCst) == 1 {
@@ -298,6 +324,7 @@ struct SegmentJob {
     index: usize,
     seq: usize,
     text: String,
+    est_secs: f32,
 }
 
 #[derive(Default, Clone, Copy, PartialEq)]
@@ -344,6 +371,11 @@ struct Shared {
     limit_reached: AtomicBool,
     /// Samples produced by synthesis, not the cache.
     synthesized: AtomicU64,
+    /// Segments finished and their estimated seconds, under one lock so the
+    /// two never disagree in an event.
+    progress: Mutex<(usize, f32)>,
+    segments: usize,
+    est_total: f32,
     cancel: Cancel,
     on_progress: Box<dyn Fn(Progress) + Send + Sync>,
 }
@@ -358,6 +390,20 @@ struct Order {
 }
 
 impl Shared {
+    fn segment_done(&self, est_secs: f32) {
+        let Ok(mut p) = self.progress.lock() else {
+            return;
+        };
+        p.0 += 1;
+        p.1 += est_secs;
+        (self.on_progress)(Progress::Segment {
+            done: p.0,
+            segments: self.segments,
+            done_secs: p.1,
+            est_secs: self.est_total,
+        });
+    }
+
     fn limit_samples(&self) -> Option<u64> {
         self.request
             .limit_secs
