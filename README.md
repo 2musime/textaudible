@@ -26,9 +26,10 @@ It competes on cost, privacy, offline operation, and control.
 
 ## Status
 
-Pre-release. Phase 0 (M0 feasibility spike) complete; see
-[`docs/benchmarks/M0-baseline.md`](docs/benchmarks/M0-baseline.md) for measured
-performance and the gate decision.
+Pre-release. Phase 4 in progress: length limits of 1, 3 or 5 minutes, an
+estimate of speech and waiting time before rendering, single-file export, and
+an engine pool sized to the machine. Measurements are in
+[`docs/benchmarks/M0-baseline.md`](docs/benchmarks/M0-baseline.md).
 
 ## Documentation
 
@@ -43,8 +44,11 @@ performance and the gate decision.
 ## Building
 
 ```sh
-scripts/fetch-models.sh     # weights, SHA-256 verified; never committed
-cargo build --release
+scripts/fetch-models.sh        # weights, SHA-256 verified; never committed
+scripts/fetch-onnxruntime.sh   # CPU-only ONNX Runtime, SHA-256 verified
+scripts/fetch-kokoro-en.sh     # kokoro-en, verified and patched (SRS R-13)
+npm install
+npm run tauri build            # embeds the frontend; plain cargo does not
 ```
 
 Licence: proprietary. See [`LICENSE.md`](LICENSE.md).

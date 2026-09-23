@@ -414,6 +414,13 @@ How cost scales with the length of one line (`spike lenscan`, fp32, loaded):
 | 1728 | 61.10 | 61.04 | 1.001 |
 | 3456 | 148.34 | 148.21 | 1.001 |
 
+> **Corrected 23 Sep 2026.** The "audio (s)" column above is wrong: `spike
+> lenscan` read the second value `synth` returns, which is kokoro-en's own
+> synthesis time, as the audio length. Every RTF here is therefore synthesis
+> time over itself. The "synth (s)" column, and the 0.53 s per call plus
+> 0.043 s per character of compute derived from it, still stand. See the
+> Phase 4 addendum for real audio lengths.
+
 **RTF is flat at 1.001.** Length itself costs nothing extra, so there is no
 penalty to recover by splitting: the only thing splitting can buy is
 parallelism. A linear fit gives roughly **0.53 s fixed cost per synthesis call**
@@ -512,6 +519,11 @@ synthesis call spends before it renders anything.
 
 ### The practical limit: how much text fits in a given wait
 
+> **Superseded 23 Sep 2026.** This table rests on the lenscan error noted
+> above. Real speech runs at about 16.7 characters per second, not 23.3, so
+> every "speech produced" figure below is about 40% too high. Use the Phase 4
+> addendum instead.
+
 Derived from measurement, not assumed. Speech runs at **23.3 characters per
 second of audio** (3,456 characters produced 148.2 s). Effective RTF across the
 two engine pool is **0.53** on a machine also running a browser and an editor.
@@ -534,3 +546,123 @@ should be rendered in parts rather than in one sitting, and the interface should
 say so before the user commits to the wait. The render estimate in `Studio.tsx`
 was rebuilt on these constants: it previously assumed 14 characters per second
 of audio and RTF 0.565, which over-stated the wait by about 1.8x.
+
+---
+
+## Phase 4 addendum: measured 23 September 2026
+
+Same machine, i7-1255U. **Not idle**: load average 3 to 10 throughout, with a
+browser and editor open. Two passes of every configuration; where they
+disagree, both are shown, because the spread is itself the finding.
+
+### Speech length per character, corrected
+
+Real WAV durations, not synthesis times. The engine sizing corpus is 2,369
+characters of prose and produced 141.6 s: **16.7 characters per second**.
+
+| Speech | Characters | Words, roughly |
+|---|---|---|
+| 1 minute | ~1,000 | ~170 |
+| 3 minutes | ~3,000 | ~510 |
+| 5 minutes | ~5,000 | ~850 |
+
+### Duration estimate (FR-4.13)
+
+`examples/calibrate.rs` renders ten deliberately varied scripts per voice
+(prose, prices, dates, short lines, questions, lists, names) and fits
+`audio = a * units + b * calls`. Errors are leave-one-out: each script is
+predicted by a fit that never saw it.
+
+| Voice | Chars: mean error | Phonemes: mean error | Phonemes: worst |
+|---|---|---|---|
+| af_bella | 10.6% | 6.6% | 26.5% |
+| af_heart | 11.7% | 7.2% | 31.9% |
+| am_adam | 11.2% | 4.1% | 14.7% |
+| am_michael | 11.4% | 4.6% | 20.5% |
+| bf_emma | 11.3% | 2.8% | 7.5% |
+| bm_george | 11.7% | 2.5% | 7.5% |
+
+**Phonemes win for every voice**, mostly because digits and currency expand
+inside G2P where no character count can see them. `estimate.rs` ships the
+phoneme model with these per-voice constants.
+
+Checked on a fresh five-line script (numbers, dates, prose) rendered with the
+real engine, not used for fitting:
+
+| Voice | Estimated | Real | Error |
+|---|---|---|---|
+| af_bella | 25.3 s | 24.5 s | +3.4% |
+| af_heart | 23.9 s | 22.6 s | +5.7% |
+| am_adam | 23.8 s | 22.8 s | +4.6% |
+| am_michael | 26.9 s | 25.6 s | +5.2% |
+| bf_emma | 23.7 s | 23.0 s | +3.1% |
+| bm_george | 26.6 s | 25.6 s | +3.9% |
+
+All inside the ±10% target, all slightly long, which is the safe side for a
+ceiling. The worst leave-one-out cases (up to 32%) are scripts of very short
+lines, where per-call silence dominates; treat estimates for those loosely.
+
+Reproduce: `cargo test --release --test batch_real estimate_matches -- --ignored --nocapture`
+
+### Length limit on the real engine (FR-4.12)
+
+A one minute limit over a script roughly twice that long, two engines, voice
+`af_heart`: **59.7 s written, limit 60.0 s**, in 19.6 s of wall time. The
+mock-engine suite (`tests/limit.rs`) additionally holds the ceiling across
+engines 60% longer and 30% shorter than the estimate, four limits, three
+speeds and three gap settings, for per-line and single-file output.
+
+Reproduce: `cargo test --release --test batch_real one_minute -- --ignored --nocapture`
+
+### Engine sizing (`scripts/bench-sizing.sh`)
+
+RTF of a 141.6 s render through the production batch path. Lower is faster.
+Four-core layouts are the hybrid CPU pinned with `taskset`, which is not a
+real four-core laptop; figures stay labelled with the machine.
+
+| Layout | 1 engine, default | 1 engine, explicit | 2 engines, default | 2 engines, explicit | 3 x 4 |
+|---|---|---|---|---|---|
+| 4 E-cores (4-7) | 0.74 / 0.93 | 1.09 / 1.74 (x8) | **0.31 / 0.57** | 0.62 / 1.20 (x4) | |
+| 2 P + 2 E (0,2,4,5) | 0.68 / 0.92 | 0.69 / 0.76 (x8) | **0.29 / 0.48** | 0.31 / 0.49 (x4) | |
+| All 12 threads | 0.44 / 0.73 | 0.38 / 0.44 (x12) | 0.33 / 0.49 | **0.28 / 0.52** (x6) | 0.29 / 0.49 |
+
+| Engines | Peak RSS |
+|---|---|
+| 1 | ~970 MB |
+| 2 | ~1,780 MB |
+| 3 | ~2,410 MB |
+
+Conclusions that held in both passes:
+
+- **Two engines beat one on every layout.**
+- **On four cores, ONNX Runtime's default thread count beats an explicit one**,
+  by up to 2x. Explicit counts only help when there are cores to divide.
+- **On twelve threads, 2 x 6 matches or beats two engines at the default.** A
+  third engine gains nothing measurable and costs ~630 MB.
+- **Pass-to-pass spread reaches 1.8x** at identical settings. Other load on the
+  machine moves render time more than any setting does.
+
+`profile.rs` encodes this: two engines at 7 GB of RAM or more, runtime default
+threads up to eight logical CPUs, cores split evenly above that. A "use all
+cores" switch was planned and dropped: the data shows nothing for it to buy.
+
+Spinning (`session.intra_op.allow_spinning`) was probed and made no difference.
+
+### What a user can expect, 16 GB / 4 cores
+
+| Speech | Wait, typical | Wait, busy desktop |
+|---|---|---|
+| 1 minute | ~20 s | ~35 s |
+| 3 minutes | ~55 s | ~1 min 45 s |
+| 5 minutes | ~1 min 30 s | ~3 min |
+
+From RTF 0.29 to 0.57 above. The app starts from 0.55 and replaces it with
+this machine's own measured speed after the first render of 15 s or more.
+
+### Found along the way
+
+- **The 4x timeout was too tight.** One healthy call on four E-cores ran at
+  RTF 2.4 and was cut off. Now 10x a cheap upper bound, two minute floor.
+- **`kokoro-en` compiles `src/transcription/en_ipa.c`**, derived from GPL-3.0
+  espeak-ng, on every build. Nothing links it (no symbols in the release
+  binary), and the patched copy no longer builds it. SRS R-14.

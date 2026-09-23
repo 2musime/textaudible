@@ -42,7 +42,10 @@ pub async fn run() -> Result<()> {
 
         // A long line may not synthesise at all. That is itself a finding, so
         // report it in the table rather than aborting the scan.
-        let (_samples, audio) = match result {
+        // The second value is kokoro-en's own synthesis time, not the audio
+        // length. Reading it as audio made every RTF here 1.001 and put
+        // speech at 23.3 chars/s; real WAVs measure ~16.7 (23 Sep 2026).
+        let (samples, _took) = match result {
             Ok(v) => v,
             Err(e) => {
                 println!("{copies:>6}  {chars:>7}  FAILED: {e}");
@@ -50,7 +53,7 @@ pub async fn run() -> Result<()> {
             }
         };
 
-        let audio_secs = audio.as_secs_f64();
+        let audio_secs = samples.len() as f64 / crate::SAMPLE_RATE as f64;
         let rtf = if audio_secs > 0.0 {
             elapsed / audio_secs
         } else {
