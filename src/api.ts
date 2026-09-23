@@ -321,3 +321,26 @@ export function performanceInfo(): Promise<PerformanceInfo> {
 export function resetMeasuredSpeed(): Promise<void> {
   return call<void>("reset_measured_speed", {}, QUICK_MS);
 }
+
+// --- Script files ---
+
+export function readScript(path: string): Promise<string> {
+  return call<string>("read_script", { path }, QUICK_MS);
+}
+
+export function saveScript(path: string, text: string): Promise<void> {
+  return call<void>("save_script", { path, text }, QUICK_MS);
+}
+
+/** Refused by the backend unless "Remember my script" is on. */
+export function rememberScript(text: string): Promise<void> {
+  return call<void>("remember_script", { text }, QUICK_MS);
+}
+
+export function rememberedScript(): Promise<string | null> {
+  return call<string | null>("remembered_script", {}, QUICK_MS);
+}
+
+export function forgetScript(): Promise<void> {
+  return call<void>("forget_script", {}, QUICK_MS);
+}

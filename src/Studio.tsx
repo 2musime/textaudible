@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ask, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import ErrorPanel from "./ErrorPanel";
 import Waveform from "./Waveform";
 import {
@@ -10,6 +11,10 @@ import {
   onRenderProgress,
   outputAudio,
   previewLine,
+  readScript,
+  rememberedScript,
+  rememberScript,
+  saveScript,
   renderScript,
   toUiError,
   wavToUrl,
@@ -79,6 +84,11 @@ export default function Studio({
   onSettings: (patch: Partial<Settings>) => void;
 }) {
   const [script, setScript] = useState("");
+  // The file the script came from or was last saved to, and whether it has
+  // changed since.
+  const [file, setFile] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const restored = useRef(false);
   const [caret, setCaret] = useState(0);
   const speed = settings.speed;
   const setSpeed = (speed: number) => onSettings({ speed });
@@ -222,6 +232,90 @@ export default function Studio({
     setCaret(at);
   }
 
+  // Opt-in only (C5): restore once at start, then keep the copy current.
+  useEffect(() => {
+    if (restored.current || !settings.rememberScript) return;
+    restored.current = true;
+    rememberedScript()
+      .then((text) => {
+        if (text) setScript((cur) => cur || text);
+      })
+      .catch(() => {});
+  }, [settings.rememberScript]);
+
+  useEffect(() => {
+    if (!settings.rememberScript) return;
+    restored.current = true;
+    const t = setTimeout(() => {
+      rememberScript(script).catch(() => {});
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [script, settings.rememberScript]);
+
+  const filters = [{ name: "Text script", extensions: ["txt", "md"] }];
+
+  async function openScript() {
+    if (
+      dirty &&
+      script.trim() &&
+      !(await ask("Replace the current script? Changes that are not saved will be lost.", {
+        title: "Open a script",
+        kind: "warning",
+        okLabel: "Replace",
+        cancelLabel: "Keep editing",
+      }))
+    ) {
+      return;
+    }
+    try {
+      const picked = await openDialog({ multiple: false, filters });
+      if (typeof picked !== "string") return;
+      setScript(await readScript(picked));
+      setFile(picked);
+      setDirty(false);
+      setCaret(0);
+    } catch (e) {
+      setError(toUiError(e));
+    }
+  }
+
+  async function saveCurrent(as = false) {
+    try {
+      let target = as ? null : file;
+      if (!target) {
+        const picked = await saveDialog({
+          filters,
+          defaultPath: file ?? "script.txt",
+        });
+        if (!picked) return;
+        target = /\.(txt|md)$/i.test(picked) ? picked : `${picked}.txt`;
+      }
+      await saveScript(target, script);
+      setFile(target);
+      setDirty(false);
+    } catch (e) {
+      setError(toUiError(e));
+    }
+  }
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "o") {
+        e.preventDefault();
+        void openScript();
+      } else if (k === "s") {
+        e.preventDefault();
+        void saveCurrent(e.shiftKey);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const fileName = file ? (file.split(/[\\/]/).pop() ?? file) : null;
+
   const busy = previewing || rendering;
 
   async function doPreview() {
@@ -361,7 +455,21 @@ export default function Studio({
       <div className="main">
         <section className="section">
           <div className="section-head">
-            <h2>Script</h2>
+            <div className="script-head">
+              <h2>Script</h2>
+              {fileName && (
+                <span className="section-meta">
+                  {fileName}
+                  {dirty ? ", not saved" : ""}
+                </span>
+              )}
+              <button className="link" onClick={() => void openScript()} disabled={rendering} title="Ctrl + O">
+                Open
+              </button>
+              <button className="link" onClick={() => void saveCurrent()} disabled={!script.trim()} title="Ctrl + S">
+                Save
+              </button>
+            </div>
             <span className="section-meta">
               {spoken.length === 0
                 ? "no lines yet"
@@ -375,6 +483,7 @@ export default function Studio({
             value={script}
             onChange={(e) => {
               setScript(e.target.value);
+              setDirty(true);
               setCaret(e.target.selectionStart);
             }}
             onKeyUp={(e) => setCaret(e.currentTarget.selectionStart)}
