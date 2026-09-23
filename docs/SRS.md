@@ -339,4 +339,4 @@ NFR-3.1 and NFR-3.2 exist because "your scripts never leave your machine" is a p
 3. Which Kokoro voices ship in v1.0, and is the licence manifest complete? (NFR-5.5)
 4. Is int8 or fp32 the shipping precision? (A-4)
 5. What is the distribution and upgrade channel, given no auto-update? (NFR-6.7)
-6. Is Textaudible a Sokrab product or personally owned? `LICENSE.md` is a proprietary single-user EULA, © 2026 David TUMUSIME, which answers this in practice as a personally-owned commercial product. Confirmation still required, since it sets the release model.
+6. ~~Is Textaudible a Sokrab product or personally owned?~~ **Resolved 23 Sep 2026: a Sokrab product.** Built by a Sokrab employee with Sokrab resources, and published by Sokrab Information Technology. `LICENSE.md` is replaced by the Terms of Use v1.0: free personal and commercial use, unmodified installer shareable. Governing law is left for counsel; see `docs/legal/REVIEW-NOTES.md`..
