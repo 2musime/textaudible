@@ -162,6 +162,7 @@ async fn a_render_survives_a_panicking_engine() {
             export_dir: dir.clone(),
             overwrite: true,
             limit_secs: None,
+            single_file: None,
         },
         vec![Arc::new(FaultEngine(Fault::Panic))],
         Arc::new(Mutex::new(SynthesisCache::new(8))),

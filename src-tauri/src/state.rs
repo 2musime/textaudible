@@ -53,6 +53,9 @@ pub struct AppState {
     /// Render speed measured on this machine, persisted as one number.
     render_rtf: Arc<Mutex<Option<f32>>>,
     perf_path: Arc<RwLock<Option<PathBuf>>>,
+    /// The single file the last render wrote, the only file `output_audio`
+    /// will read back.
+    last_output: Arc<RwLock<Option<PathBuf>>>,
 }
 
 impl Default for AppState {
@@ -69,6 +72,7 @@ impl Default for AppState {
             preview_cancel: Arc::default(),
             render_rtf: Arc::default(),
             perf_path: Arc::default(),
+            last_output: Arc::default(),
         }
     }
 }
@@ -237,6 +241,14 @@ impl AppState {
             }
         }
         pool.clone()
+    }
+
+    pub async fn set_last_output(&self, path: Option<PathBuf>) {
+        *self.last_output.write().await = path;
+    }
+
+    pub async fn last_output(&self) -> Option<PathBuf> {
+        self.last_output.read().await.clone()
     }
 
     pub async fn begin_render(&self) -> Cancel {

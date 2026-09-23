@@ -581,3 +581,4 @@ kbd {
 .estimate b { color: var(--ink); font-weight: 600; }
 .estimate-cut { color: var(--ink); }
 .estimate-warn { color: var(--danger); }
+.segmented.two { grid-template-columns: repeat(2, 1fr); }

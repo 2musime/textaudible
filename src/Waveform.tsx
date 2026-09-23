@@ -16,7 +16,7 @@ export default function Waveform({
   wav,
   playing,
 }: {
-  wav: number[] | null;
+  wav: number[] | Uint8Array | null;
   playing: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
@@ -52,7 +52,7 @@ export default function Waveform({
     }
 
     // 16 bit PCM after the 44 byte canonical WAV header.
-    const bytes = new Uint8Array(wav);
+    const bytes = wav instanceof Uint8Array ? wav : new Uint8Array(wav);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const start = 44;
     const count = Math.floor((bytes.length - start) / 2);

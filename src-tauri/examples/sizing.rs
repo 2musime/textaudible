@@ -115,6 +115,7 @@ async fn main() {
             export_dir: dir.clone(),
             overwrite: true,
             limit_secs: None,
+            single_file: None,
         },
         pool,
         Arc::new(Mutex::new(SynthesisCache::new(256))),

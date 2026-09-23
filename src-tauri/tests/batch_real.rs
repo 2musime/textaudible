@@ -70,6 +70,7 @@ async fn real_batch_renders_and_then_caches() {
         export_dir: dir.clone(),
         overwrite: true,
         limit_secs: None,
+        single_file: None,
     };
 
     let t0 = Instant::now();
@@ -174,6 +175,7 @@ async fn long_line_uses_the_whole_pool() {
             export_dir: dir,
             overwrite: true,
             limit_secs: None,
+            single_file: None,
         };
         let started = Instant::now();
         let out = render(
@@ -249,6 +251,7 @@ async fn digit_heavy_text_renders_instead_of_panicking() {
             export_dir: dir.clone(),
             overwrite: true,
             limit_secs: None,
+            single_file: None,
         },
         engines,
         Arc::new(Mutex::new(SynthesisCache::new(64))),
@@ -316,6 +319,7 @@ async fn one_minute_limit_on_real_speech() {
             export_dir: dir.clone(),
             overwrite: true,
             limit_secs: Some(60.0),
+            single_file: None,
         },
         engines,
         Arc::new(Mutex::new(SynthesisCache::new(256))),
@@ -386,6 +390,7 @@ async fn estimate_matches_real_speech() {
                 export_dir: dir.clone(),
                 overwrite: true,
                 limit_secs: None,
+                single_file: None,
             },
             engines.clone(),
             Arc::new(Mutex::new(SynthesisCache::new(64))),

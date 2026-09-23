@@ -254,6 +254,9 @@ pub async fn estimate_script(
     })
 }
 
+// Each argument is a field the frontend sends by name; grouping them would
+// only move the list into a struct.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn render_script(
     app: tauri::AppHandle,
@@ -263,6 +266,7 @@ pub async fn render_script(
     export_dir: String,
     overwrite: bool,
     limit_secs: Option<f32>,
+    single_file: bool,
 ) -> Result<Vec<LineOutcome>, UiError> {
     check_limit(limit_secs)?;
     if lines.iter().all(|l| l.text.trim().is_empty()) {
@@ -276,6 +280,22 @@ pub async fn render_script(
     if !dir.is_dir() {
         return Err(AudioError::ExportDirMissing { path: dir }.into());
     }
+
+    let single_path = if single_file {
+        let first = lines
+            .iter()
+            .map(|l| l.text.trim())
+            .find(|t| !t.is_empty())
+            .unwrap_or("script");
+        let name = crate::audio::script_filename(first);
+        let path = crate::audio::resolve_export_path(&dir, &name)?;
+        if path.exists() && !overwrite {
+            return Err(AudioError::WouldOverwrite { path }.into());
+        }
+        Some(path)
+    } else {
+        None
+    };
 
     let engines = state.render_pool().await;
     if engines.is_empty() {
@@ -315,6 +335,8 @@ pub async fn render_script(
     let started = std::time::Instant::now();
     let synthesized = Arc::new(std::sync::Mutex::new(0.0f32));
     let seen = Arc::clone(&synthesized);
+    let written_file = Arc::new(std::sync::Mutex::new(None::<String>));
+    let seen_file = Arc::clone(&written_file);
 
     let outcomes = batch::render(
         BatchRequest {
@@ -323,6 +345,7 @@ pub async fn render_script(
             export_dir: dir,
             overwrite,
             limit_secs,
+            single_file: single_path,
         },
         engines,
         cache,
@@ -330,11 +353,17 @@ pub async fn render_script(
         move |text: &str| lexicon.apply(text),
         move |p: Progress| {
             if let Progress::Finished {
-                synthesized_secs, ..
+                synthesized_secs,
+                file,
+                ..
             } = &p
-                && let Ok(mut s) = seen.lock()
             {
-                *s = *synthesized_secs;
+                if let Ok(mut s) = seen.lock() {
+                    *s = *synthesized_secs;
+                }
+                if let Ok(mut f) = seen_file.lock() {
+                    f.clone_from(file);
+                }
             }
             // A dropped event must not abort the render; the summary still
             // arrives through the command's return value.
@@ -344,12 +373,42 @@ pub async fn render_script(
     .await;
 
     let synthesized = synthesized.lock().map(|s| *s).unwrap_or(0.0);
+    let file = written_file.lock().ok().and_then(|f| f.clone());
+    state
+        .set_last_output(file.map(std::path::PathBuf::from))
+        .await;
     state
         .record_render(started.elapsed().as_secs_f32(), synthesized)
         .await;
 
     state.end_render().await;
     Ok(outcomes)
+}
+
+/// The single file the last render wrote, as raw WAV bytes for the player.
+///
+/// Takes no path: the frontend can read back only the file the app itself just
+/// wrote, never an arbitrary one (NFR-3.4).
+#[tauri::command]
+pub async fn output_audio(state: State<'_, AppState>) -> Result<tauri::ipc::Response, UiError> {
+    let path = state.last_output().await.ok_or_else(|| {
+        UiError::new(
+            "no_output",
+            "There is no finished audio to play yet.\nMake the audio file first.",
+        )
+    })?;
+    let bytes = std::fs::read(&path).map_err(|e| {
+        UiError::new(
+            "output_unreadable",
+            &format!(
+                "The finished file {} could not be read.\n\
+                 It may have been moved or deleted. Make it again to hear it.\n\
+                 Details: {e}",
+                path.display()
+            ),
+        )
+    })?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[tauri::command]
