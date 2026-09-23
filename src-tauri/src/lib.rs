@@ -14,6 +14,7 @@ pub mod guards;
 pub mod lexicon;
 pub mod normalize;
 pub mod pipeline;
+pub mod profile;
 pub mod segment;
 pub mod state;
 

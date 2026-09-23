@@ -11,3 +11,8 @@ publish = false
 [profile.release]
 opt-level = 3
 lto = "thin"
+
+# kokoro-en with session threading options and the 508 phoneme fix. Fetched,
+# verified and patched by scripts/fetch-kokoro-en.sh into gitignored vendor/.
+[patch.crates-io]
+kokoro-en = { path = "vendor/kokoro-en" }

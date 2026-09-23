@@ -19,11 +19,13 @@ pub const PREVIEW_MAX_SECS: f32 = 60.0;
 
 /// How long one synthesis call may run before it is treated as stuck.
 ///
-/// Four times the audio it should produce covers a loaded 4-core machine with
-/// two engines contending. The floor covers the fixed per-call cost and a cold
-/// first inference, which are large next to a short line.
+/// This catches hangs, not slowness, so it is deliberately generous: killing a
+/// healthy call fails the user's work, while a real hang also has Stop. A
+/// 4-core layout was measured at RTF 2.4 on one call (33 s for 14 s of audio),
+/// which a 4x margin had already cut off. Ten times the audio, with a two
+/// minute floor, leaves room for a busier machine than that.
 pub fn timeout_for(text: &str, speed: f32) -> Duration {
-    Duration::from_secs_f32((estimate::speech_secs(text, speed) * 4.0).max(30.0))
+    Duration::from_secs_f32((estimate::speech_secs(text, speed) * 10.0).max(120.0))
 }
 
 /// Refuse a preview that would keep the user waiting too long.
