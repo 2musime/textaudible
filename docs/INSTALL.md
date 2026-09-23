@@ -24,8 +24,10 @@ machine instead of someone else's server.
 ## Requirements
 
 - 64-bit Linux or Windows 10/11
-- 4 GB RAM minimum. The application uses about 600 MB while idle with the model
-  loaded, and roughly 1 GB while rendering a script.
+- 16 GB RAM and 4 CPU cores recommended; 8 GB works, more slowly under load.
+  The application uses about 600 MB while idle with the model loaded, and up
+  to about 1.8 GB while rendering, when it runs two voice engines at once.
+  With less than 7 GB installed it uses one engine instead.
 - 1 GB free disk space
 - No GPU required, and no GPU is used
 
