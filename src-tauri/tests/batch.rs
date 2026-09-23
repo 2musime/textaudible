@@ -35,6 +35,7 @@ fn request(dir: &std::path::Path, lines: Vec<LineSpec>) -> BatchRequest {
         export_dir: dir.to_path_buf(),
         overwrite: true,
         limit_secs: None,
+        single_file: None,
     }
 }
 
@@ -366,5 +367,98 @@ async fn segment_progress_reaches_the_whole_estimate() {
     );
     let last = steps.last().expect("steps").1;
     assert!((last - est).abs() < 0.01, "ended at {last} of {est}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn wav_secs(path: &std::path::Path) -> f32 {
+    let r = hound::WavReader::open(path).expect("wav");
+    r.duration() as f32 / r.spec().sample_rate as f32
+}
+
+/// FR-4.14: one file holding every line and every gap, in order.
+#[tokio::test]
+async fn single_file_holds_the_whole_script() {
+    let dir = tempdir("single");
+    let out = dir.join("script.wav");
+    let mut lines = vec![line("First line."), line("Second line."), line("Third.")];
+    for l in &mut lines {
+        l.pause_after_ms = 500;
+    }
+    let mut req = request(&dir, lines.clone());
+    req.single_file = Some(out.clone());
+
+    let outcomes = render(
+        req,
+        engines(2),
+        Arc::new(Mutex::new(SynthesisCache::new(16))),
+        Cancel::default(),
+        |s: &str| s.to_string(),
+        |_| {},
+    )
+    .await;
+
+    assert!(
+        outcomes
+            .iter()
+            .all(|o| matches!(o, LineOutcome::Written { .. }))
+    );
+    let files: Vec<_> = std::fs::read_dir(&dir).expect("read").flatten().collect();
+    assert_eq!(files.len(), 1, "exactly one file");
+
+    // MockEngine: 0.1 s per character. Three gaps of 0.5 s.
+    let chars: usize = lines.iter().map(|l| l.text.len()).sum();
+    let expected = chars as f32 * 0.1 + 1.5;
+    assert!(
+        (wav_secs(&out) - expected).abs() < 0.05,
+        "{} s",
+        wav_secs(&out)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A render that produces nothing leaves no empty file behind (FR-2.6).
+#[tokio::test]
+async fn single_file_with_no_audio_is_removed() {
+    let dir = tempdir("single-empty");
+    let out = dir.join("script.wav");
+    let cancel = Cancel::default();
+    cancel.cancel();
+    let mut req = request(&dir, vec![line("Never spoken.")]);
+    req.single_file = Some(out.clone());
+
+    render(
+        req,
+        engines(1),
+        Arc::new(Mutex::new(SynthesisCache::new(4))),
+        cancel,
+        |s: &str| s.to_string(),
+        |_| {},
+    )
+    .await;
+    assert!(!out.exists(), "an empty WAV was left behind");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An existing file is not replaced without permission (FR-4.8).
+#[tokio::test]
+async fn single_file_refuses_to_clobber() {
+    let dir = tempdir("single-clobber");
+    let out = dir.join("script.wav");
+    std::fs::write(&out, b"keep me").expect("seed");
+    let mut req = request(&dir, vec![line("Hello.")]);
+    req.overwrite = false;
+    req.single_file = Some(out.clone());
+
+    let outcomes = render(
+        req,
+        engines(1),
+        Arc::new(Mutex::new(SynthesisCache::new(4))),
+        Cancel::default(),
+        |s: &str| s.to_string(),
+        |_| {},
+    )
+    .await;
+    assert!(matches!(outcomes[0], LineOutcome::Failed { .. }));
+    assert_eq!(std::fs::read(&out).expect("read"), b"keep me");
     let _ = std::fs::remove_dir_all(&dir);
 }

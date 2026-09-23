@@ -68,6 +68,10 @@ struct Run {
 }
 
 async fn run(rate: f32, lines: Vec<LineSpec>, limit: Option<f32>) -> Run {
+    run_as(rate, lines, limit, false).await
+}
+
+async fn run_as(rate: f32, lines: Vec<LineSpec>, limit: Option<f32>, single: bool) -> Run {
     let dir = std::env::temp_dir().join(format!("ta-limit-{}-{}", std::process::id(), rand_tag()));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let finished = Arc::new(Mutex::new(None));
@@ -80,6 +84,7 @@ async fn run(rate: f32, lines: Vec<LineSpec>, limit: Option<f32>) -> Run {
             export_dir: dir.clone(),
             overwrite: true,
             limit_secs: limit,
+            single_file: single.then(|| dir.join("script.wav")),
         },
         vec![Arc::new(RateEngine(rate)), Arc::new(RateEngine(rate))],
         Arc::new(Mutex::new(SynthesisCache::new(256))),
@@ -98,12 +103,11 @@ async fn run(rate: f32, lines: Vec<LineSpec>, limit: Option<f32>) -> Run {
     )
     .await;
 
+    // Every file in the folder, so a single file is counted once.
     let mut file_secs = 0.0;
-    for o in &outcomes {
-        if let LineOutcome::Written { path, .. } = o {
-            let r = hound::WavReader::open(path).expect("wav");
-            file_secs += r.duration() as f32 / SAMPLE_RATE as f32;
-        }
+    for entry in std::fs::read_dir(&dir).expect("read").flatten() {
+        let r = hound::WavReader::open(entry.path()).expect("wav");
+        file_secs += r.duration() as f32 / SAMPLE_RATE as f32;
     }
     let _ = std::fs::remove_dir_all(&dir);
     let (reported_secs, limit_reached) = finished.lock().expect("lock").expect("finished event");
@@ -196,4 +200,17 @@ async fn no_limit_renders_everything() {
             .iter()
             .all(|o| matches!(o, LineOutcome::Written { .. }))
     );
+}
+
+#[tokio::test]
+async fn a_single_file_never_exceeds_the_limit_either() {
+    for rate in [1.6, 0.7, 1.0] {
+        let r = run_as(rate, script(12, 1.0, 300), Some(30.0), true).await;
+        assert!(
+            r.file_secs <= 30.0 + 1e-3,
+            "rate {rate}: {:.3} s",
+            r.file_secs
+        );
+        assert!(r.limit_reached);
+    }
 }

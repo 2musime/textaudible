@@ -44,6 +44,7 @@ pub fn run() {
             commands::estimate_script,
             commands::render_script,
             commands::cancel_render,
+            commands::output_audio,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

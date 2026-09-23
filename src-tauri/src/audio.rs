@@ -71,6 +71,12 @@ pub fn line_filename(index: usize, text: &str) -> String {
     format!("{:04}-{}.wav", index + 1, safe_stem(text, "line"))
 }
 
+/// Name for a whole script written as one file (FR-4.14), taken from its first
+/// spoken line like per-line names are, so it is recognisable in a folder.
+pub fn script_filename(first_line: &str) -> String {
+    format!("{}.wav", safe_stem(first_line, "script"))
+}
+
 /// Resolve `name` inside `export_dir`, refusing anything that escapes it.
 ///
 /// Guards NFR-3.4. Rejects absolute paths, parent traversal, and separators
@@ -149,6 +155,78 @@ pub fn encode_wav(audio: &Audio) -> Result<Vec<u8>, AudioError> {
         })?;
     }
     Ok(cursor.into_inner())
+}
+
+/// A WAV file written a piece at a time, so a long render never holds its
+/// whole output in memory: 30 minutes is about 170 MB as f32.
+pub struct WavSink {
+    path: PathBuf,
+    writer: hound::WavWriter<std::io::BufWriter<std::fs::File>>,
+    samples: u64,
+}
+
+impl WavSink {
+    pub fn create(path: &Path, overwrite: bool) -> Result<Self, AudioError> {
+        if path.exists() && !overwrite {
+            return Err(AudioError::WouldOverwrite {
+                path: path.to_path_buf(),
+            });
+        }
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: SAMPLE_RATE,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let writer = hound::WavWriter::create(path, spec).map_err(|e| AudioError::WriteFailed {
+            path: path.to_path_buf(),
+            source_message: e.to_string(),
+        })?;
+        Ok(Self {
+            path: path.to_path_buf(),
+            writer,
+            samples: 0,
+        })
+    }
+
+    pub fn append(&mut self, samples: &[f32]) -> Result<(), AudioError> {
+        for &s in samples {
+            let v = (s.clamp(-1.0, 1.0) * i16::MAX as f32) as i16;
+            self.writer
+                .write_sample(v)
+                .map_err(|e| AudioError::WriteFailed {
+                    path: self.path.clone(),
+                    source_message: e.to_string(),
+                })?;
+        }
+        self.samples += samples.len() as u64;
+        Ok(())
+    }
+
+    pub fn samples(&self) -> u64 {
+        self.samples
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Close the file. A file that received no audio is removed rather than
+    /// left as a valid WAV holding nothing (FR-2.6).
+    pub fn finish(self) -> Result<Option<PathBuf>, AudioError> {
+        let (path, empty) = (self.path.clone(), self.samples == 0);
+        self.writer
+            .finalize()
+            .map_err(|e| AudioError::WriteFailed {
+                path: path.clone(),
+                source_message: e.to_string(),
+            })?;
+        if empty {
+            let _ = std::fs::remove_file(&path);
+            return Ok(None);
+        }
+        Ok(Some(path))
+    }
 }
 
 /// Write mono 16-bit PCM. Refuses to clobber an existing file unless told to

@@ -8,6 +8,7 @@ import {
   formatDuration,
   formatWait,
   onRenderProgress,
+  outputAudio,
   previewLine,
   renderScript,
   toUiError,
@@ -29,6 +30,14 @@ const LIMITS: { label: string; secs: number | null }[] = [
 /** Full text past this gets a gentle warning; past the cap it is refused. */
 const LONG_SECS = 10 * 60;
 const MAX_SECS = 30 * 60;
+
+function loadSingleFile(): boolean {
+  try {
+    return localStorage.getItem("outputMode") !== "perLine";
+  } catch {
+    return true;
+  }
+}
 
 function loadLimit(): number | null {
   try {
@@ -91,6 +100,7 @@ export default function Studio({
   const [overwrite, setOverwrite] = useState(false);
   const [caret, setCaret] = useState(0);
   const [limit, setLimit] = useState<number | null>(loadLimit);
+  const [singleFile, setSingleFile] = useState(loadSingleFile);
   const [estimate, setEstimate] = useState<ScriptEstimate | null>(null);
   const estimateId = useRef(0);
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
@@ -114,7 +124,7 @@ export default function Studio({
   const previewId = useRef(0);
 
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [wav, setWav] = useState<number[] | null>(null);
+  const [wav, setWav] = useState<number[] | Uint8Array | null>(null);
   const [playing, setPlaying] = useState(false);
   const [timing, setTiming] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -149,6 +159,7 @@ export default function Studio({
         if (p.cancelled) bits.push("stopped early");
         setSummary(bits.join(", "));
         setStopping(false);
+        if (p.file) void loadResult(p.file, p.output_secs);
       }
     }).then((fn) => {
       unlisten.current = fn;
@@ -183,6 +194,14 @@ export default function Studio({
     return before.split("\n").length - 1;
   }, [script, caret]);
   const currentLine = lines[caretLine] ?? "";
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("outputMode", singleFile ? "single" : "perLine");
+    } catch {
+      /* a remembered choice is a convenience */
+    }
+  }, [singleFile]);
 
   useEffect(() => {
     try {
@@ -258,6 +277,22 @@ export default function Studio({
     }
   }
 
+  /** Put the finished file in the player, so it can be heard at once. */
+  async function loadResult(file: string, secs: number) {
+    try {
+      const bytes = await outputAudio();
+      setAudioUrl((old) => {
+        if (old) URL.revokeObjectURL(old);
+        return wavToUrl(bytes);
+      });
+      setWav(bytes);
+      const name = file.split(/[\\/]/).pop() ?? file;
+      setTiming(`${formatDuration(secs)}, saved as ${name}`);
+    } catch (e) {
+      setError(toUiError(e));
+    }
+  }
+
   function stopPreview() {
     previewId.current++;
     setPreviewing(false);
@@ -303,6 +338,7 @@ export default function Studio({
         exportDir,
         overwrite,
         limitSecs: limit,
+        singleFile,
       });
     } catch (e) {
       setError(toUiError(e));
@@ -372,7 +408,11 @@ export default function Studio({
             onKeyUp={(e) => setCaret(e.currentTarget.selectionStart)}
             onClick={(e) => setCaret(e.currentTarget.selectionStart)}
             onKeyDown={onKeyDown}
-            placeholder={"One line per row.\nEach line becomes its own audio file."}
+            placeholder={
+              singleFile
+                ? "Write or paste your script.\nNew lines become short pauses when a gap is set."
+                : "One line per row.\nEach line becomes its own audio file."
+            }
             spellCheck
             disabled={rendering}
           />
@@ -455,10 +495,10 @@ export default function Studio({
             >
               {rendering
                 ? "Making audio..."
-                : spoken.length === 0
-                  ? "Make audio files"
-                  : spoken.length === 1
-                    ? "Make 1 audio file"
+                : singleFile || spoken.length === 1
+                  ? "Make the audio file"
+                  : spoken.length === 0
+                    ? "Make audio files"
                     : `Make ${spoken.length} audio files`}
             </button>
             {rendering && (
@@ -633,6 +673,26 @@ export default function Studio({
             </span>
             <button onClick={onChooseFolder} disabled={rendering}>
               {exportDir ? "Change" : "Choose"}
+            </button>
+          </div>
+          <div className="segmented two" role="radiogroup" aria-label="Output">
+            <button
+              role="radio"
+              aria-checked={singleFile}
+              className={singleFile ? "on" : ""}
+              onClick={() => setSingleFile(true)}
+              disabled={rendering}
+            >
+              One file
+            </button>
+            <button
+              role="radio"
+              aria-checked={!singleFile}
+              className={!singleFile ? "on" : ""}
+              onClick={() => setSingleFile(false)}
+              disabled={rendering}
+            >
+              A file per line
             </button>
           </div>
           <label className="checkbox">

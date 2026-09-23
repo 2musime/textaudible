@@ -100,8 +100,8 @@ export function cancelPreview(): Promise<void> {
 }
 
 /** Turn returned WAV bytes into a playable object URL. */
-export function wavToUrl(bytes: number[]): string {
-  const buf = new Uint8Array(bytes);
+export function wavToUrl(bytes: number[] | Uint8Array<ArrayBuffer>): string {
+  const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
 }
 
@@ -173,6 +173,8 @@ export type RenderProgress =
       output_secs: number;
       limit_reached: boolean;
       synthesized_secs: number;
+      /** The single output file, when one was written. */
+      file: string | null;
     };
 
 /** Where the length limit is expected to stop the speech. */
@@ -211,6 +213,7 @@ export function renderScript(args: {
   exportDir: string;
   overwrite: boolean;
   limitSecs: number | null;
+  singleFile: boolean;
 }): Promise<LineOutcome[]> {
   // No watchdog: a render legitimately runs for minutes. Progress events and a
   // stall notice in the UI cover it instead.
@@ -220,9 +223,16 @@ export function renderScript(args: {
     exportDir: args.exportDir,
     overwrite: args.overwrite,
     limitSecs: args.limitSecs,
+    singleFile: args.singleFile,
   }).catch((e) => {
     throw toUiError(e);
   });
+}
+
+/** The file the last render wrote, as raw bytes for the player. */
+export async function outputAudio(): Promise<Uint8Array<ArrayBuffer>> {
+  const buf = await call<ArrayBuffer>("output_audio", {}, 60_000);
+  return new Uint8Array(buf);
 }
 
 export function cancelRender(): Promise<void> {

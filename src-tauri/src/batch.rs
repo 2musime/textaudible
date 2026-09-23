@@ -121,6 +121,8 @@ pub enum Progress {
         /// Seconds of audio the engines produced in this render, cache hits
         /// excluded. With the wall time, this is the machine's real speed.
         synthesized_secs: f32,
+        /// The single output file, when one was asked for and holds audio.
+        file: Option<String>,
     },
 }
 
@@ -145,6 +147,9 @@ pub struct BatchRequest {
     pub overwrite: bool,
     /// FR-4.12: a ceiling on output length. `None` renders the whole script.
     pub limit_secs: Option<f32>,
+    /// FR-4.14: write the script as this one file instead of a file per line.
+    /// The caller resolves it inside the export folder.
+    pub single_file: Option<PathBuf>,
 }
 
 /// Append silence so the pause is part of the rendered file.
@@ -227,6 +232,38 @@ where
         })
         .collect();
 
+    // Opened before any synthesis, so a folder that cannot be written fails
+    // in a second rather than after minutes of work.
+    let sink = match &request.single_file {
+        None => Ok(None),
+        Some(path) => audio::WavSink::create(path, request.overwrite).map(Some),
+    };
+    let sink = match sink {
+        Ok(s) => s,
+        Err(e) => {
+            let outcome = LineOutcome::Failed {
+                error: e.to_string(),
+            };
+            for index in 0..total {
+                on_progress(Progress::Line {
+                    index,
+                    outcome: outcome.clone(),
+                });
+            }
+            on_progress(Progress::Finished {
+                written: 0,
+                failed: total,
+                skipped: 0,
+                cancelled: false,
+                output_secs: 0.0,
+                limit_reached: false,
+                synthesized_secs: 0.0,
+                file: None,
+            });
+            return vec![outcome; total];
+        }
+    };
+
     let shared = Arc::new(Shared {
         request,
         lines,
@@ -234,6 +271,7 @@ where
             next: 0,
             written_samples: 0,
             outcomes: vec![None; total],
+            sink,
         }),
         limit_reached: AtomicBool::new(false),
         synthesized: AtomicU64::new(0),
@@ -293,16 +331,33 @@ where
     // Lines whose segments were never taken, because of Stop or the limit.
     shared.finish_rest();
 
-    let (finals, output_samples) = match shared.order.lock() {
-        Ok(o) => (
+    let (mut finals, output_samples, sink) = match shared.order.lock() {
+        Ok(mut o) => (
             o.outcomes
                 .iter()
                 .cloned()
                 .map(|o| o.unwrap_or(LineOutcome::Cancelled))
                 .collect::<Vec<_>>(),
             o.written_samples,
+            o.sink.take(),
         ),
-        Err(_) => (vec![LineOutcome::Cancelled; total], 0),
+        Err(_) => (vec![LineOutcome::Cancelled; total], 0, None),
+    };
+
+    // A stopped render still leaves a valid file of what was made.
+    let file = match sink.map(audio::WavSink::finish) {
+        Some(Ok(path)) => path.map(|p| p.display().to_string()),
+        Some(Err(e)) => {
+            for o in finals.iter_mut() {
+                if matches!(o, LineOutcome::Written { .. }) {
+                    *o = LineOutcome::Failed {
+                        error: e.to_string(),
+                    };
+                }
+            }
+            None
+        }
+        None => None,
     };
 
     let count = |f: fn(&LineOutcome) -> bool| finals.iter().filter(|o| f(o)).count();
@@ -314,6 +369,7 @@ where
         output_secs: output_samples as f32 / SAMPLE_RATE as f32,
         limit_reached: shared.limit_reached.load(Ordering::SeqCst),
         synthesized_secs: shared.synthesized.load(Ordering::SeqCst) as f32 / SAMPLE_RATE as f32,
+        file,
     });
 
     finals
@@ -387,6 +443,9 @@ struct Order {
     /// Samples written so far, gaps included. Compared against the limit.
     written_samples: u64,
     outcomes: Vec<Option<LineOutcome>>,
+    /// The one output file, when the script is written as one (FR-4.14).
+    /// Lines reach it in script order because they finish in script order.
+    sink: Option<audio::WavSink>,
 }
 
 impl Shared {
@@ -528,6 +587,22 @@ impl Shared {
                     .min((left * 1000 / SAMPLE_RATE as u64) as u32)
             });
             audio = with_pause(audio, pause);
+        }
+
+        if let Some(sink) = order.sink.as_mut() {
+            return match sink.append(&audio.samples) {
+                Ok(()) => {
+                    order.written_samples += audio.samples.len() as u64;
+                    LineOutcome::Written {
+                        path: sink.path().display().to_string(),
+                        cached: state.all_cached.load(Ordering::SeqCst),
+                        trimmed,
+                    }
+                }
+                Err(e) => LineOutcome::Failed {
+                    error: e.to_string(),
+                },
+            };
         }
 
         let name = audio::line_filename(index, &line.text);
