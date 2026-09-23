@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import icon from "./assets/icon-128.png";
 import Lexicon from "./Lexicon";
 import Studio from "./Studio";
+import Tabs, { type Tab } from "./Tabs";
 import {
   engineStatus,
   restartEngine,
@@ -10,7 +11,15 @@ import {
   type EngineStatus,
 } from "./api";
 
+type Page = "home" | "pronunciations";
+
+const PAGES: Tab<Page>[] = [
+  { key: "home", label: "Home" },
+  { key: "pronunciations", label: "Pronunciations" },
+];
+
 export default function App() {
+  const [page, setPage] = useState<Page>("home");
   const [engine, setEngine] = useState<EngineStatus | null>(null);
   const [exportDir, setExportDir] = useState<string | null>(() =>
     localStorage.getItem("exportDir"),
@@ -84,6 +93,8 @@ export default function App() {
         <p className="tagline">Turn writing into speech.</p>
       </header>
 
+      <Tabs tabs={PAGES} active={page} onChange={setPage} />
+
       {!ready && (
         <div className={engine?.error ? "banner banner-error" : "banner"}>
           {engine?.error ? null : <span className="pulse" />}
@@ -96,16 +107,35 @@ export default function App() {
         </div>
       )}
 
-      <Studio
-        voices={engine?.voices ?? []}
-        voice={voice}
-        onVoiceChange={setVoice}
-        ready={ready}
-        exportDir={exportDir}
-        onChooseFolder={chooseFolder}
-        onRestartEngine={() => void restart()}
-        railExtra={<Lexicon voice={voice} ready={ready} />}
-      />
+      {/* Pages stay mounted while hidden, so switching never loses the
+          script or interrupts a render. */}
+      <section
+        id="page-home"
+        role="tabpanel"
+        aria-labelledby="tab-home"
+        hidden={page !== "home"}
+        className="page"
+      >
+        <Studio
+          voices={engine?.voices ?? []}
+          voice={voice}
+          onVoiceChange={setVoice}
+          ready={ready}
+          exportDir={exportDir}
+          onChooseFolder={chooseFolder}
+          onRestartEngine={() => void restart()}
+        />
+      </section>
+
+      <section
+        id="page-pronunciations"
+        role="tabpanel"
+        aria-labelledby="tab-pronunciations"
+        hidden={page !== "pronunciations"}
+        className="page page-narrow"
+      >
+        <Lexicon voice={voice} ready={ready} standalone />
+      </section>
     </main>
   );
 }

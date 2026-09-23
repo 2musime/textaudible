@@ -82,7 +82,6 @@ export default function Studio({
   exportDir,
   onChooseFolder,
   onRestartEngine,
-  railExtra,
 }: {
   voices: string[];
   voice: string;
@@ -91,8 +90,6 @@ export default function Studio({
   exportDir: string | null;
   onChooseFolder: () => void;
   onRestartEngine: () => void;
-  /** Rendered at the foot of the rail so it shares the column. */
-  railExtra?: React.ReactNode;
 }) {
   const [script, setScript] = useState("");
   const [speed, setSpeed] = useState(1.0);
@@ -706,7 +703,6 @@ export default function Studio({
           </label>
         </section>
 
-        {railExtra}
       </div>
     </div>
   );
