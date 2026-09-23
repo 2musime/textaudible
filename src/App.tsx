@@ -2,29 +2,89 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import icon from "./assets/icon-128.png";
 import Lexicon from "./Lexicon";
+import SettingsPage from "./SettingsPage";
 import Studio from "./Studio";
 import Tabs, { type Tab } from "./Tabs";
 import {
   engineStatus,
   restartEngine,
+  settingsGet,
+  settingsSet,
   toUiError,
   type EngineStatus,
+  type Settings,
 } from "./api";
 
-type Page = "home" | "pronunciations";
+/**
+ * Choices kept in browser storage before settings.json existed. Read once, on
+ * the first launch that has no settings file, so an upgrade keeps them.
+ */
+function legacyChoices(): Partial<Settings> {
+  const patch: Partial<Settings> = {};
+  try {
+    const dir = localStorage.getItem("exportDir");
+    if (dir) patch.exportDir = dir;
+    const limit = localStorage.getItem("lengthLimit");
+    if (limit === "full") patch.limitSecs = null;
+    else if (limit && Number(limit) > 0) patch.limitSecs = Number(limit);
+    const mode = localStorage.getItem("outputMode");
+    if (mode) patch.singleFile = mode !== "perLine";
+  } catch {
+    /* storage unavailable: nothing to carry over */
+  }
+  return patch;
+}
+
+type Page = "home" | "pronunciations" | "settings";
 
 const PAGES: Tab<Page>[] = [
   { key: "home", label: "Home" },
   { key: "pronunciations", label: "Pronunciations" },
+  { key: "settings", label: "Settings" },
 ];
 
 export default function App() {
   const [page, setPage] = useState<Page>("home");
   const [engine, setEngine] = useState<EngineStatus | null>(null);
-  const [exportDir, setExportDir] = useState<string | null>(() =>
-    localStorage.getItem("exportDir"),
-  );
-  const [voice, setVoice] = useState("");
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [dataDir, setDataDir] = useState<string | null>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  // Changes apply at once and are written shortly after, so dragging a
+  // slider does not write the file on every step.
+  const updateSettings = useCallback((patch: Partial<Settings>) => {
+    setSettings((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, ...patch };
+      clearTimeout(saveTimer.current);
+      saveTimer.current = setTimeout(() => {
+        settingsSet(next).catch((e) => setNotice(toUiError(e).message));
+      }, 300);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    settingsGet()
+      .then((view) => {
+        setDataDir(view.dataDir);
+        if (view.notice) setNotice(view.notice);
+        if (view.fresh) {
+          const merged = { ...view.settings, ...legacyChoices() };
+          setSettings(merged);
+          void settingsSet(merged).then(setSettings).catch(() => {});
+        } else {
+          setSettings(view.settings);
+        }
+      })
+      .catch((e) => setNotice(toUiError(e).message));
+  }, []);
+
+  const voice = settings?.voice ?? "";
+  const exportDir = settings?.exportDir ?? null;
+  const setVoice = (v: string) => updateSettings({ voice: v });
+  const [voices, setVoices] = useState<string[]>([]);
 
   // The engine loads on a background task, so poll until it is resident. The
   // window is usable throughout, which is the point (C3). A restart starts a
@@ -40,7 +100,7 @@ export default function App() {
         setEngine(s);
         if (s.error) return;
         if (s.ready && s.voices.length > 0) {
-          setVoice((v) => (v && s.voices.includes(v) ? v : s.voices[0]));
+          setVoices(s.voices);
           return;
         }
       } catch {
@@ -69,13 +129,17 @@ export default function App() {
     watchEngine();
   }
 
+  // A saved voice that is no longer installed falls back to the first one.
   useEffect(() => {
-    if (exportDir) localStorage.setItem("exportDir", exportDir);
-  }, [exportDir]);
+    if (!settings || voices.length === 0) return;
+    if (!settings.voice || !voices.includes(settings.voice)) {
+      updateSettings({ voice: voices[0] });
+    }
+  }, [settings, voices, updateSettings]);
 
   async function chooseFolder() {
     const picked = await open({ directory: true, multiple: false });
-    if (typeof picked === "string") setExportDir(picked);
+    if (typeof picked === "string") updateSettings({ exportDir: picked });
   }
 
   const ready = Boolean(engine?.ready);
@@ -94,6 +158,15 @@ export default function App() {
       </header>
 
       <Tabs tabs={PAGES} active={page} onChange={setPage} />
+
+      {notice && (
+        <div className="banner banner-error">
+          <span>{notice}</span>
+          <button className="link" onClick={() => setNotice(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {!ready && (
         <div className={engine?.error ? "banner banner-error" : "banner"}>
@@ -116,7 +189,10 @@ export default function App() {
         hidden={page !== "home"}
         className="page"
       >
+        {settings && (
         <Studio
+          settings={settings}
+          onSettings={updateSettings}
           voices={engine?.voices ?? []}
           voice={voice}
           onVoiceChange={setVoice}
@@ -125,6 +201,7 @@ export default function App() {
           onChooseFolder={chooseFolder}
           onRestartEngine={() => void restart()}
         />
+        )}
       </section>
 
       <section
@@ -135,6 +212,25 @@ export default function App() {
         className="page page-narrow"
       >
         <Lexicon voice={voice} ready={ready} standalone />
+      </section>
+
+      <section
+        id="page-settings"
+        role="tabpanel"
+        aria-labelledby="tab-settings"
+        hidden={page !== "settings"}
+        className="page page-narrow"
+      >
+        {settings && (
+          <SettingsPage
+            settings={settings}
+            onSettings={updateSettings}
+            onReplaced={setSettings}
+            onChooseFolder={() => void chooseFolder()}
+            dataDir={dataDir}
+            active={page === "settings"}
+          />
+        )}
       </section>
     </main>
   );

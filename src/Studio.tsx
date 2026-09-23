@@ -16,6 +16,7 @@ import {
   type LineOutcome,
   type LineSpec,
   type ScriptEstimate,
+  type Settings,
   type UiError,
 } from "./api";
 
@@ -30,25 +31,6 @@ const LIMITS: { label: string; secs: number | null }[] = [
 /** Full text past this gets a gentle warning; past the cap it is refused. */
 const LONG_SECS = 10 * 60;
 const MAX_SECS = 30 * 60;
-
-function loadSingleFile(): boolean {
-  try {
-    return localStorage.getItem("outputMode") !== "perLine";
-  } catch {
-    return true;
-  }
-}
-
-function loadLimit(): number | null {
-  try {
-    const v = localStorage.getItem("lengthLimit");
-    if (v === "full") return null;
-    const n = Number(v);
-    return LIMITS.some((l) => l.secs === n) ? n : 300;
-  } catch {
-    return 300;
-  }
-}
 
 /** The backend reports UTF-8 byte offsets; the editor counts UTF-16 units. */
 function byteToIndex(text: string, byteOffset: number): number {
@@ -82,6 +64,8 @@ export default function Studio({
   exportDir,
   onChooseFolder,
   onRestartEngine,
+  settings,
+  onSettings,
 }: {
   voices: string[];
   voice: string;
@@ -90,14 +74,21 @@ export default function Studio({
   exportDir: string | null;
   onChooseFolder: () => void;
   onRestartEngine: () => void;
+  /** Saved preferences; every change here persists (settings.rs). */
+  settings: Settings;
+  onSettings: (patch: Partial<Settings>) => void;
 }) {
   const [script, setScript] = useState("");
-  const [speed, setSpeed] = useState(1.0);
-  const [pauseMs, setPauseMs] = useState(0);
-  const [overwrite, setOverwrite] = useState(false);
   const [caret, setCaret] = useState(0);
-  const [limit, setLimit] = useState<number | null>(loadLimit);
-  const [singleFile, setSingleFile] = useState(loadSingleFile);
+  const speed = settings.speed;
+  const setSpeed = (speed: number) => onSettings({ speed });
+  const pauseMs = settings.pauseMs;
+  const setPauseMs = (pauseMs: number) => onSettings({ pauseMs });
+  const overwrite = settings.overwrite;
+  const limit = settings.limitSecs;
+  const setLimit = (limitSecs: number | null) => onSettings({ limitSecs });
+  const singleFile = settings.singleFile;
+  const setSingleFile = (singleFile: boolean) => onSettings({ singleFile });
   const [estimate, setEstimate] = useState<ScriptEstimate | null>(null);
   const estimateId = useRef(0);
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
@@ -191,22 +182,6 @@ export default function Studio({
     return before.split("\n").length - 1;
   }, [script, caret]);
   const currentLine = lines[caretLine] ?? "";
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("outputMode", singleFile ? "single" : "perLine");
-    } catch {
-      /* a remembered choice is a convenience */
-    }
-  }, [singleFile]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("lengthLimit", limit === null ? "full" : String(limit));
-    } catch {
-      /* a remembered choice is a convenience */
-    }
-  }, [limit]);
 
   // Re-estimate after a pause in typing. Stale replies are dropped by number.
   useEffect(() => {
@@ -692,15 +667,9 @@ export default function Studio({
               A file per line
             </button>
           </div>
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={overwrite}
-              onChange={(e) => setOverwrite(e.target.checked)}
-              disabled={rendering}
-            />
-            <span>Replace files that are already there</span>
-          </label>
+          {overwrite && (
+            <p className="hint">Files already there will be replaced.</p>
+          )}
         </section>
 
       </div>

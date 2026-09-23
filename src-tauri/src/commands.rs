@@ -9,6 +9,7 @@ use crate::batch::{self, BatchRequest, LineOutcome, LineSpec, Progress};
 use crate::engine::KokoroEngine;
 use crate::error::{AudioError, EngineError, UiError};
 use crate::lexicon::Entry;
+use crate::settings::{Loaded, Settings};
 use crate::state::AppState;
 use crate::{estimate, pipeline, plan};
 use serde::Serialize;
@@ -414,5 +415,98 @@ pub async fn output_audio(state: State<'_, AppState>) -> Result<tauri::ipc::Resp
 #[tauri::command]
 pub async fn cancel_render(state: State<'_, AppState>) -> Result<(), UiError> {
     state.cancel_render().await;
+    Ok(())
+}
+
+// --- Settings ---
+
+/// Settings, plus what the UI should know about how they were loaded.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsView {
+    pub settings: Settings,
+    /// No settings file existed: first launch, or first after an upgrade.
+    pub fresh: bool,
+    /// Present when a damaged file was set aside. Already user facing.
+    pub notice: Option<String>,
+    pub data_dir: Option<String>,
+}
+
+#[tauri::command]
+pub async fn settings_get(state: State<'_, AppState>) -> Result<SettingsView, UiError> {
+    let (fresh, notice) = match state.take_settings_load().await {
+        Some(Loaded::Fresh(_)) => (true, None),
+        Some(Loaded::Recovered { set_aside, .. }) => (
+            false,
+            Some(format!(
+                "Your settings file was damaged, so the defaults are in use. \
+                 The old file was kept as {}.",
+                set_aside.display()
+            )),
+        ),
+        _ => (false, None),
+    };
+    Ok(SettingsView {
+        settings: state.settings().await,
+        fresh,
+        notice,
+        data_dir: state.data_dir().await.map(|d| d.display().to_string()),
+    })
+}
+
+#[tauri::command]
+pub async fn settings_set(
+    state: State<'_, AppState>,
+    settings: Settings,
+) -> Result<Settings, UiError> {
+    state
+        .set_settings(settings)
+        .await
+        .map_err(|e| UiError::new("settings_not_saved", &e))
+}
+
+/// Everything back to defaults except the record of accepted terms, which
+/// is not a preference.
+#[tauri::command]
+pub async fn settings_reset(state: State<'_, AppState>) -> Result<Settings, UiError> {
+    let accepted = state.settings().await.accepted;
+    state
+        .set_settings(Settings {
+            accepted,
+            ..Settings::default()
+        })
+        .await
+        .map_err(|e| UiError::new("settings_not_saved", &e))
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PerformanceInfo {
+    pub engines: usize,
+    /// `None` leaves the count to ONNX Runtime.
+    pub threads_per_engine: Option<usize>,
+    pub cpus: usize,
+    pub ram_gb: Option<f64>,
+    pub measured_rtf: Option<f32>,
+    pub default_rtf: f32,
+}
+
+#[tauri::command]
+pub async fn performance_info(state: State<'_, AppState>) -> Result<PerformanceInfo, UiError> {
+    let profile = state.profile();
+    let machine = crate::profile::machine();
+    Ok(PerformanceInfo {
+        engines: profile.engines,
+        threads_per_engine: profile.options.intra_threads,
+        cpus: machine.cpus,
+        ram_gb: machine.ram_gb,
+        measured_rtf: state.measured_rtf(),
+        default_rtf: estimate::DEFAULT_RENDER_RTF,
+    })
+}
+
+#[tauri::command]
+pub async fn reset_measured_speed(state: State<'_, AppState>) -> Result<(), UiError> {
+    state.reset_render_rtf().await;
     Ok(())
 }

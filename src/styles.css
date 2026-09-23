@@ -613,3 +613,26 @@ kbd {
 .page { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .page[hidden] { display: none; }
 .page-narrow { max-width: 720px; }
+
+/* --- Settings --- */
+
+.path-block {
+  display: block;
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  user-select: all;
+  word-break: break-all;
+}
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 18px;
+  margin: 0;
+  font-size: 13px;
+}
+.facts dt { color: var(--ink-soft); }
+.facts dd { margin: 0; }

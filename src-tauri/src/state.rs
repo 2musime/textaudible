@@ -14,6 +14,7 @@ use crate::commands::EngineStatus;
 use crate::engine::{KokoroEngine, SynthesisEngine};
 use crate::lexicon::{Entry, Lexicon};
 use crate::profile::{self, EngineProfile};
+use crate::settings::{self, Loaded, Settings};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::sync::RwLock;
@@ -56,6 +57,10 @@ pub struct AppState {
     /// The single file the last render wrote, the only file `output_audio`
     /// will read back.
     last_output: Arc<RwLock<Option<PathBuf>>>,
+    settings: Arc<RwLock<Settings>>,
+    settings_path: Arc<RwLock<Option<PathBuf>>>,
+    /// How loading went, reported once to the UI.
+    settings_load: Arc<RwLock<Option<Loaded>>>,
 }
 
 impl Default for AppState {
@@ -73,6 +78,9 @@ impl Default for AppState {
             render_rtf: Arc::default(),
             perf_path: Arc::default(),
             last_output: Arc::default(),
+            settings: Arc::default(),
+            settings_path: Arc::default(),
+            settings_load: Arc::default(),
         }
     }
 }
@@ -148,6 +156,60 @@ impl AppState {
         if let Ok(mut c) = self.cache.lock() {
             c.clear();
         }
+    }
+
+    // --- Settings ---
+
+    pub async fn init_settings(&self, path: PathBuf) {
+        let loaded = settings::load(&path);
+        *self.settings.write().await = loaded.settings().clone();
+        *self.settings_path.write().await = Some(path);
+        *self.settings_load.write().await = Some(loaded);
+    }
+
+    pub async fn settings(&self) -> Settings {
+        self.settings.read().await.clone()
+    }
+
+    /// Whether the file was new or set aside, taken once.
+    pub async fn take_settings_load(&self) -> Option<Loaded> {
+        self.settings_load.write().await.take()
+    }
+
+    pub async fn set_settings(&self, next: Settings) -> Result<Settings, String> {
+        let next = next.sanitized();
+        if let Some(path) = self.settings_path.read().await.clone() {
+            settings::save(&path, &next)?;
+        }
+        *self.settings.write().await = next.clone();
+        Ok(next)
+    }
+
+    pub fn profile(&self) -> EngineProfile {
+        self.profile
+    }
+
+    pub fn measured_rtf(&self) -> Option<f32> {
+        self.render_rtf.lock().ok().and_then(|r| *r)
+    }
+
+    /// Forget the measured speed; estimates return to the benchmark default
+    /// until the next render.
+    pub async fn reset_render_rtf(&self) {
+        if let Ok(mut slot) = self.render_rtf.lock() {
+            *slot = None;
+        }
+        if let Some(path) = self.perf_path.read().await.clone() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+
+    pub async fn data_dir(&self) -> Option<PathBuf> {
+        self.settings_path
+            .read()
+            .await
+            .as_ref()
+            .and_then(|p| p.parent().map(PathBuf::from))
     }
 
     // --- Render speed (FR-4.13) ---

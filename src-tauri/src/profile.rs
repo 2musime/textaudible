@@ -45,13 +45,28 @@ pub fn choose(logical_cpus: usize, ram_gb: Option<f64>) -> EngineProfile {
     }
 }
 
-/// The profile for this machine. Logical CPUs respect affinity and cgroup
-/// limits on Linux, so a container or `taskset` sees its real allowance.
+/// What the policy was chosen from, for the Settings page.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Machine {
+    pub cpus: usize,
+    pub ram_gb: Option<f64>,
+}
+
+/// This machine. Logical CPUs respect affinity and cgroup limits on Linux, so
+/// a container or `taskset` sees its real allowance.
+pub fn machine() -> Machine {
+    Machine {
+        cpus: std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4),
+        ram_gb: total_ram_gb(),
+    }
+}
+
+/// The profile for this machine.
 pub fn detect() -> EngineProfile {
-    let cpus = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(4);
-    choose(cpus, total_ram_gb())
+    let m = machine();
+    choose(m.cpus, m.ram_gb)
 }
 
 /// Installed memory, where the platform makes it cheap to read. Unknown means

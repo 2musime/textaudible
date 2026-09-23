@@ -267,3 +267,57 @@ export function formatWait(low: number, high: number): string {
   const b = Math.max(a + 1, Math.round(high / 60));
   return `about ${a} to ${b} minutes`;
 }
+
+// --- Settings ---
+
+/** Mirrors `Settings` in settings.rs. */
+export interface Settings {
+  schema: number;
+  voice: string | null;
+  speed: number;
+  pauseMs: number;
+  limitSecs: number | null;
+  singleFile: boolean;
+  exportDir: string | null;
+  overwrite: boolean;
+  rememberScript: boolean;
+  accepted: { version: string; at: number } | null;
+}
+
+export interface SettingsView {
+  settings: Settings;
+  /** No settings file existed yet. */
+  fresh: boolean;
+  /** Set when a damaged settings file was replaced by defaults. */
+  notice: string | null;
+  dataDir: string | null;
+}
+
+export function settingsGet(): Promise<SettingsView> {
+  return call<SettingsView>("settings_get", {}, QUICK_MS);
+}
+
+export function settingsSet(settings: Settings): Promise<Settings> {
+  return call<Settings>("settings_set", { settings }, QUICK_MS);
+}
+
+export function settingsReset(): Promise<Settings> {
+  return call<Settings>("settings_reset", {}, QUICK_MS);
+}
+
+export interface PerformanceInfo {
+  engines: number;
+  threadsPerEngine: number | null;
+  cpus: number;
+  ramGb: number | null;
+  measuredRtf: number | null;
+  defaultRtf: number;
+}
+
+export function performanceInfo(): Promise<PerformanceInfo> {
+  return call<PerformanceInfo>("performance_info", {}, QUICK_MS);
+}
+
+export function resetMeasuredSpeed(): Promise<void> {
+  return call<void>("reset_measured_speed", {}, QUICK_MS);
+}
