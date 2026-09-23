@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Document ID** | TA-SRS-001 |
-| **Version** | 1.0 |
-| **Status** | Baseline for M0 |
-| **Date** | 18 September 2026 |
+| **Version** | 1.1 |
+| **Status** | Amended for Phase 4 (duration control, hardware target) |
+| **Date** | 23 September 2026 (v1.0: 18 September 2026) |
 | **Author** | David Tumusime, Sokrab Information Technology |
 | **Supersedes** | v0.2 (Piper sidecar architecture — withdrawn) |
 | **Related** | TA-ADR-0001 (Synthesis Engine Selection), `docs/BUILD_PROMPT.md` |
@@ -77,13 +77,16 @@ A standalone desktop client. No server component, no account system, no runtime 
 | Audiobook / course producer | Long-form batch render; chapter handling; unlimited volume without metered cost |
 | Privacy-constrained writer (journalist, legal, medical, NDA work) | Verifiable absence of outbound traffic |
 
-All three are assumed to be on ordinary laptops: 8 GB RAM, no GPU.
+All three are assumed to be on ordinary laptops with no GPU.
+
+**Target hardware, amended 23 September 2026:** 16 GB RAM and 4 CPU cores. Performance is designed and promised against this machine. On machines with more cores the application may use more of them where measurement shows a real gain. 8 GB machines are supported on a best-effort basis: the application must run, but no render time is promised there.
 
 ### 2.3 Operating environment
 
 - **Windows:** 10 or later, x86_64, WebView2 runtime present
 - **Linux:** Fedora Workstation (current and current −1) and equivalent glibc-era distributions, x86_64, WebKitGTK 4.1
-- **Minimum hardware:** 4 GB RAM, 2 GB free disk
+- **Target hardware:** 16 GB RAM, 4 cores (see §2.2)
+- **Minimum hardware:** 8 GB RAM, 2 GB free disk, best effort
 - **Reference validation machine:** Intel Core i7-1255U (10 cores / 12 threads: 2 performance + 8 efficiency), 15 GiB RAM, no GPU, Fedora 44. Amended 18 September 2026; the previous 8 GB / 4-core reference was never available for testing. See R-9 for the consequence.
 
 ### 2.4 Assumptions and dependencies
@@ -161,13 +164,16 @@ FR-2.8 is a product requirement, not a technical nicety: a creator re-rendering 
 | FR-4.2 | The system shall preview a single selected line without writing a file the user must manage | M | Manual test |
 | FR-4.3 | The system shall provide playback controls: play, pause, stop, seek | M | Manual test |
 | FR-4.4 | The system shall let the user set and persist an export directory via the native file picker | M | Manual test |
-| FR-4.5 | The system shall render a script to one `.wav` per line, with deterministic, collision-safe filenames | M | Integration test |
+| FR-4.5 | The system shall render a script to `.wav`, either as one file per line or as a single file (FR-4.14), with deterministic, collision-safe filenames | M | Integration test |
 | FR-4.6 | The system shall report per-item progress during render and remain responsive throughout | M | UI responsiveness test |
 | FR-4.7 | The system shall continue a render past a failed item and present a per-item outcome summary | M | Fault-injection test |
 | FR-4.8 | The system shall not overwrite an existing file without explicit confirmation | M | Integration test |
 | FR-4.9 | The system shall allow per-line speed adjustment and inter-line pause insertion | S | Manual test |
 | FR-4.10 | The system shall display a waveform preview with scrubbing | C | Manual test |
 | FR-4.11 | The system shall support resuming an interrupted render | C | Integration test |
+| FR-4.12 | The system shall let the user choose a maximum length of 1, 3 or 5 minutes, or the full text. The limit is a ceiling: output shall never exceed it, shall end at the last whole sentence that fits, and shall end sooner when the text runs out. Text beyond the limit shall be shown to the user before rendering and reported after | M | Integration test: output duration never exceeds the limit across lengths, speeds and gaps |
+| FR-4.13 | The system shall estimate, before rendering, the duration of speech the script will produce and the time rendering will take on this machine | M | Accuracy test: estimated duration within ±10% of rendered duration over a varied corpus |
+| FR-4.14 | The system shall export a render as a single file, with line gaps and the length limit applied | M | Integration test |
 
 FR-4.9 is how the product compensates for limited expressive range. Cloud services offer more expression with less control; Textaudible offers less expression with full control.
 
@@ -200,7 +206,7 @@ Published measurements for Kokoro-82M on a 4-core Intel Xeon 8272CL with no GPU:
 | NFR-1.4 | Cold start to interactive — Windows | ≤ 2.0 s |
 | NFR-1.5 | Idle resident set, model loaded — Linux | measure at M0, then set |
 | NFR-1.6 | Idle resident set, model loaded — Windows | measure at M0, then set |
-| NFR-1.7 | Peak resident set, 50-line render | ≤ 1.5 GB |
+| NFR-1.7 | Peak resident set, 50-line render | ≤ 2.5 GB on the 16 GB target (amended 23 Sep 2026; was 1.5 GB for 8 GB machines, and two engines were measured at 2.0 GB peak on a 4.4 minute render) |
 | NFR-1.8 | No monotonic memory growth across 100 sequential syntheses | ≤ 10% above post-first-synthesis baseline |
 
 "Interactive" means the editor accepts keyboard input and the voice list is populated.
@@ -223,6 +229,7 @@ Every ratified figure shall carry the machine that produced it. Because the refe
 | NFR-2.4 | Any operation exceeding 500 ms shall show a progress indicator within 500 ms of starting. |
 | NFR-2.5 | Every error shall state what failed, why, and what the user can do. No stack traces, no bare exit codes. |
 | NFR-2.6 | All primary actions shall be reachable by keyboard. |
+| NFR-2.7 | No action shall leave the interface waiting without end. Every call to the engine shall complete, fail with an NFR-2.5 message, or time out with one, and every wait longer than a few seconds shall offer a way to stop it. |
 
 ### 4.3 Privacy and security
 
@@ -316,9 +323,11 @@ NFR-3.1 and NFR-3.2 exist because "your scripts never leave your machine" is a p
 | R-6 | int8 quantisation degrades quality unacceptably | Low | Medium | A/B listening test at M0; fall back to fp32 |
 | R-7 | Product is judged against ElevenLabs on expressiveness and found wanting | High | Medium | Positioning (§1.3); never claim expressive parity; compete on cost, privacy, offline, and control |
 | R-8 | Upstream `kokoro-en` changes API between versions | Medium | Low | Pin the version; treat upgrades as deliberate changes with a regression run |
-| R-9 | Ratified performance targets describe hardware more capable than the target user's | Certain | Medium | The §2.3 reference machine has 12 threads and 15 GiB against the 8 GB / 4-core laptop of §2.2. Every figure in `M0-baseline.md` is labelled with its machine and none is quoted as a user-hardware guarantee. A constrained re-run (`taskset` to 4 cores, 8 GiB cgroup cap) remains available |
+| R-9 | Ratified performance targets describe hardware more capable than the target user's | Certain | Medium | The §2.3 reference machine has 12 threads and 15 GiB against the 8 GB / 4-core laptop of §2.2. Every figure in `M0-baseline.md` is labelled with its machine and none is quoted as a user-hardware guarantee. The target was amended on 23 Sep 2026 to 16 GB / 4 cores (§2.2), and the constrained re-run is Phase 4 work: `scripts/bench-sizing.sh` measures two four-core layouts of the reference machine under `taskset`. A hybrid CPU pinned to four cores is still not a real four-core laptop, so figures stay labelled |
 | R-11 | No hosted CI, so Windows artefacts have no build path | Certain | High | NFR-4.4 assumed a Windows CI runner. Without one, Windows v1.0 needs a Windows machine or VM, a paid Actions plan, or deferral to v1.1. **Decision required before Phase 3**; does not block Phases 1–2 |
 | R-12 | A CUDA/TensorRT ONNX Runtime is linked into a CPU-only product, carrying non-permissive NVIDIA provider libraries into the build tree | **Closed 22 Sep 2026** | Medium | `kokoro-en` v0.1.5 declares `ort` with `coreml, cuda, directml, lax-feature-matching` outside any cargo feature, so `--no-default-features` cannot remove them. The deb and rpm were verified clean, so nothing non-permissive has shipped, but the exposure is one bundler change away. Fixed by pinning a CPU-only ONNX Runtime via `ORT_LIB_PATH` (`scripts/fetch-onnxruntime.sh`, `scripts/onnxruntime.sha256`), which also closes the D-7 vendoring item. `scripts/check.sh` now fails if a GPU provider library appears in `target/`. Measured faster as well: RTF 0.639 against 0.786. See `docs/benchmarks/C1-network-evidence.md` and the Phase 3 addendum in `docs/benchmarks/M0-baseline.md` |
+| R-13 | `kokoro-en` is carried as a patched copy (`scripts/fetch-kokoro-en.sh`, `patches/kokoro-en-0.1.5.patch`), so upstream fixes no longer arrive by version bump | Certain | Low | The patch is small and reviewed: session threading options, the 508 phoneme ceiling, and no build of `en_ipa.c`. An upgrade means re-applying it and re-running the gate and benchmarks, which R-8 already requires |
+| R-14 | `kokoro-en` compiles `src/transcription/en_ipa.c`, derived from GPL-3.0 espeak-ng, on every build regardless of features | **Closed 23 Sep 2026** | Critical if linked | Found while vendoring. No Rust code calls it, and the release binary carries none of its symbols (77,478 checked), so it never shipped. The patched copy no longer compiles it, and `scripts/check.sh` asserts its symbols stay absent |
 | R-10 | User script text reaches the process table via `kokoro-en`'s espeak subprocess | Certain if unguarded | High | `guards::enforce_no_subprocess_g2p()` sets `KOKORO_ESPEAK_NG=0` before any G2P call; proven by the argv canary test in `spike/src/leaktest.rs`. Must be carried into production code at Phase 1 |
 
 ---
