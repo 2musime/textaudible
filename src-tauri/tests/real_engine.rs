@@ -94,3 +94,26 @@ async fn unknown_voice_is_rejected_before_synthesis() {
         Ok(_) => panic!("unknown voice must be rejected"),
     }
 }
+
+/// The input that used to leave preview stuck on "Listening...": a pasted,
+/// digit-heavy paragraph. Preview now segments it under the phoneme ceiling,
+/// so it must come back as audio rather than a panic or no reply.
+#[tokio::test]
+async fn preview_path_speaks_a_digit_heavy_paragraph() {
+    use std::sync::Arc;
+    use textaudible::batch::Cancel;
+    use textaudible::pipeline;
+
+    let Some(engine) = load().await else { return };
+    let engine = Arc::new(engine);
+    let text = "1234567890 1234567890 1234567890 1234567890 1234567890 1234567890. \
+                The plan costs 49 dollars a month for 20000 words.";
+    pipeline::check_preview_length(text, 1.0).expect("short enough to preview");
+
+    let audio = pipeline::speak(&engine, text, "af_heart", 1.0, &Cancel::default(), |t| {
+        pipeline::timeout_for(t, 1.0)
+    })
+    .await
+    .unwrap_or_else(|e| panic!("preview path failed: {e}"));
+    assert!(audio.is_audible());
+}

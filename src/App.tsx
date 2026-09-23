@@ -1,8 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import Lexicon from "./Lexicon";
 import Studio from "./Studio";
-import { engineStatus, type EngineStatus } from "./api";
+import {
+  engineStatus,
+  restartEngine,
+  toUiError,
+  type EngineStatus,
+} from "./api";
 
 export default function App() {
   const [engine, setEngine] = useState<EngineStatus | null>(null);
@@ -12,28 +17,47 @@ export default function App() {
   const [voice, setVoice] = useState("");
 
   // The engine loads on a background task, so poll until it is resident. The
-  // window is usable throughout, which is the point (C3).
-  useEffect(() => {
-    let cancelled = false;
+  // window is usable throughout, which is the point (C3). A restart starts a
+  // new round of polling; the generation counter retires the old one.
+  const generation = useRef(0);
+  const watchEngine = useCallback(() => {
+    const mine = ++generation.current;
     const tick = async () => {
+      if (mine !== generation.current) return;
       try {
         const s = await engineStatus();
-        if (cancelled) return;
+        if (mine !== generation.current) return;
         setEngine(s);
+        if (s.error) return;
         if (s.ready && s.voices.length > 0) {
-          setVoice((v) => v || s.voices[0]);
+          setVoice((v) => (v && s.voices.includes(v) ? v : s.voices[0]));
           return;
         }
       } catch {
         /* backend not up yet */
       }
-      if (!cancelled) setTimeout(tick, 400);
+      setTimeout(tick, 400);
     };
     void tick();
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  useEffect(() => {
+    watchEngine();
+    return () => {
+      generation.current++;
+    };
+  }, [watchEngine]);
+
+  async function restart() {
+    setEngine({ ready: false, voices: [], error: null });
+    try {
+      await restartEngine();
+    } catch (e) {
+      setEngine({ ready: false, voices: [], error: toUiError(e).message });
+      return;
+    }
+    watchEngine();
+  }
 
   useEffect(() => {
     if (exportDir) localStorage.setItem("exportDir", exportDir);
@@ -60,6 +84,11 @@ export default function App() {
         <div className={engine?.error ? "banner banner-error" : "banner"}>
           {engine?.error ? null : <span className="pulse" />}
           <span>{engine?.error ?? "Warming up the voice engine"}</span>
+          {engine?.error && (
+            <button className="link" onClick={() => void restart()}>
+              Try again
+            </button>
+          )}
         </div>
       )}
 
@@ -70,6 +99,7 @@ export default function App() {
         ready={ready}
         exportDir={exportDir}
         onChooseFolder={chooseFolder}
+        onRestartEngine={() => void restart()}
         railExtra={<Lexicon voice={voice} ready={ready} />}
       />
     </main>

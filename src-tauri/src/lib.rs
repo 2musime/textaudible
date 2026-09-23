@@ -9,9 +9,11 @@ pub mod cache;
 pub mod commands;
 pub mod engine;
 pub mod error;
+pub mod estimate;
 pub mod guards;
 pub mod lexicon;
 pub mod normalize;
+pub mod pipeline;
 pub mod segment;
 pub mod state;
 
@@ -31,7 +33,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::engine_status,
             commands::preview_line,
-            commands::export_line,
+            commands::cancel_preview,
+            commands::restart_engine,
             commands::lexicon_list,
             commands::lexicon_set,
             commands::lexicon_remove,

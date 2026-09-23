@@ -15,8 +15,73 @@ export interface PreviewResult {
   elapsed_secs: number;
 }
 
+/** What the backend sends when a command fails. See `UiError` in error.rs. */
+export interface UiError {
+  code: string;
+  message: string;
+  action: string | null;
+  details: string | null;
+}
+
+/** Codes where a fresh engine is the likely fix. */
+export const RESTARTABLE = new Set([
+  "crashed",
+  "timed_out",
+  "no_reply",
+  "engine_unavailable",
+]);
+
+/** Normalise anything thrown into a UiError, so the UI has one shape to show. */
+export function toUiError(e: unknown): UiError {
+  if (e && typeof e === "object" && "code" in e && "message" in e) {
+    return e as UiError;
+  }
+  const text = e instanceof Error ? e.message : String(e);
+  return { code: "unknown", message: text, action: null, details: null };
+}
+
+/**
+ * Invoke with a watchdog. The backend bounds every synthesis itself; this is
+ * the net under that, so a reply lost anywhere between the two still ends the
+ * wait with a message instead of leaving a button stuck on "Listening...".
+ */
+async function call<T>(
+  cmd: string,
+  args: Record<string, unknown>,
+  timeoutMs: number,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const watchdog = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject({
+          code: "no_reply",
+          message: "The voice engine did not answer in time.",
+          action: "Try again. If it keeps happening, restart the voice engine.",
+          details: null,
+        } satisfies UiError),
+      timeoutMs,
+    );
+  });
+  try {
+    return await Promise.race([invoke<T>(cmd, args), watchdog]);
+  } catch (e) {
+    throw toUiError(e);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const QUICK_MS = 15_000;
+/** Above the backend's worst case for a maximum length preview. */
+const PREVIEW_MS = 300_000;
+
 export function engineStatus(): Promise<EngineStatus> {
-  return invoke<EngineStatus>("engine_status");
+  return call<EngineStatus>("engine_status", {}, QUICK_MS);
+}
+
+export function restartEngine(): Promise<void> {
+  return call<void>("restart_engine", {}, QUICK_MS);
 }
 
 export function previewLine(
@@ -24,25 +89,11 @@ export function previewLine(
   voice: string,
   speed: number,
 ): Promise<PreviewResult> {
-  return invoke<PreviewResult>("preview_line", { text, voice, speed });
+  return call<PreviewResult>("preview_line", { text, voice, speed }, PREVIEW_MS);
 }
 
-export function exportLine(args: {
-  text: string;
-  voice: string;
-  speed: number;
-  exportDir: string;
-  index: number;
-  overwrite: boolean;
-}): Promise<string> {
-  return invoke<string>("export_line", {
-    text: args.text,
-    voice: args.voice,
-    speed: args.speed,
-    exportDir: args.exportDir,
-    index: args.index,
-    overwrite: args.overwrite,
-  });
+export function cancelPreview(): Promise<void> {
+  return call<void>("cancel_preview", {}, QUICK_MS);
 }
 
 /** Turn returned WAV bytes into a playable object URL. */
@@ -59,18 +110,18 @@ export interface LexEntry {
 }
 
 export function lexiconList(): Promise<LexEntry[]> {
-  return invoke<LexEntry[]>("lexicon_list");
+  return call<LexEntry[]>("lexicon_list", {}, QUICK_MS);
 }
 
 export function lexiconSet(
   word: string,
   respelling: string,
 ): Promise<LexEntry[]> {
-  return invoke<LexEntry[]>("lexicon_set", { word, respelling });
+  return call<LexEntry[]>("lexicon_set", { word, respelling }, QUICK_MS);
 }
 
 export function lexiconRemove(word: string): Promise<LexEntry[]> {
-  return invoke<LexEntry[]>("lexicon_remove", { word });
+  return call<LexEntry[]>("lexicon_remove", { word }, QUICK_MS);
 }
 
 /** FR-1.8: hear a respelling before saving it. */
@@ -78,7 +129,11 @@ export function previewPronunciation(
   respelling: string,
   voice: string,
 ): Promise<PreviewResult> {
-  return invoke<PreviewResult>("preview_pronunciation", { respelling, voice });
+  return call<PreviewResult>(
+    "preview_pronunciation",
+    { respelling, voice },
+    PREVIEW_MS,
+  );
 }
 
 // --- Batch rendering ---
@@ -112,16 +167,20 @@ export function renderScript(args: {
   exportDir: string;
   overwrite: boolean;
 }): Promise<LineOutcome[]> {
+  // No watchdog: a render legitimately runs for minutes. Progress events and a
+  // stall notice in the UI cover it instead.
   return invoke<LineOutcome[]>("render_script", {
     lines: args.lines,
     voice: args.voice,
     exportDir: args.exportDir,
     overwrite: args.overwrite,
+  }).catch((e) => {
+    throw toUiError(e);
   });
 }
 
 export function cancelRender(): Promise<void> {
-  return invoke<void>("cancel_render");
+  return call<void>("cancel_render", {}, QUICK_MS);
 }
 
 /** Progress is pushed, not polled, so a long render never blocks the UI. */
