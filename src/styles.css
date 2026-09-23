@@ -582,3 +582,6 @@ kbd {
 .estimate-cut { color: var(--ink); }
 .estimate-warn { color: var(--danger); }
 .segmented.two { grid-template-columns: repeat(2, 1fr); }
+
+.logo { display: block; border-radius: 6px; flex: none; }
+.brand { display: flex; align-items: center; gap: 10px; }

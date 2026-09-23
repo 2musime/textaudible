@@ -34,15 +34,50 @@
       "nsis",
       "msi"
     ],
-    "category": "Utility",
-    "shortDescription": "Offline text-to-speech for content creators",
-    "longDescription": "Turns written scripts into spoken audio entirely on your own machine. No per-character billing, no network connection, works offline.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/64x64.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Productivity",
+    "shortDescription": "Offline text to speech for content creators",
+    "longDescription": "Turns written scripts into spoken audio entirely on your own computer. Choose 1, 3 or 5 minutes or the full text, see how long the speech will be before you make it, and save one file or a file per line. No network connection, no accounts, no per-character billing.",
     "licenseFile": "../LICENSE.md",
     "resources": {
       "../models/model.onnx": "models/model.onnx",
       "../voices/": "voices/",
       "../THIRD_PARTY_LICENSES.md": "THIRD_PARTY_LICENSES.md"
     },
-    "createUpdaterArtifacts": false
+    "createUpdaterArtifacts": false,
+    "publisher": "Sokrab Information Technology",
+    "homepage": "https://sokrab.com",
+    "copyright": "Copyright 2026 Sokrab Information Technology",
+    "linux": {
+      "deb": {
+        "section": "sound",
+        "desktopTemplate": "linux/textaudible.desktop.hbs",
+        "files": {
+          "/usr/share/metainfo/com.sokrab.textaudible.metainfo.xml": "linux/com.sokrab.textaudible.metainfo.xml"
+        }
+      },
+      "rpm": {
+        "desktopTemplate": "linux/textaudible.desktop.hbs",
+        "files": {
+          "/usr/share/metainfo/com.sokrab.textaudible.metainfo.xml": "linux/com.sokrab.textaudible.metainfo.xml"
+        },
+        "compression": {
+          "type": "none"
+        }
+      },
+      "appimage": {
+        "files": {
+          "/usr/share/metainfo/com.sokrab.textaudible.metainfo.xml": "linux/com.sokrab.textaudible.metainfo.xml"
+        }
+      }
+    }
   }
 }

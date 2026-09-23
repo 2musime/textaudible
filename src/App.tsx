@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
+import icon from "./assets/icon-128.png";
 import Lexicon from "./Lexicon";
 import Studio from "./Studio";
 import {
@@ -74,7 +75,10 @@ export default function App() {
     <main className="app">
       <header className="header">
         <div className="header-row">
-          <h1>Textaudible</h1>
+          <div className="brand">
+            <img className="logo" src={icon} alt="" width={28} height={28} />
+            <h1>Textaudible</h1>
+          </div>
           <span className="offline">Offline, nothing leaves this machine</span>
         </div>
         <p className="tagline">Turn writing into speech.</p>
