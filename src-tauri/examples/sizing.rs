@@ -114,6 +114,7 @@ async fn main() {
             voice: "af_heart".into(),
             export_dir: dir.clone(),
             overwrite: true,
+            limit_secs: None,
         },
         pool,
         Arc::new(Mutex::new(SynthesisCache::new(256))),

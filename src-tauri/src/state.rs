@@ -12,16 +12,21 @@ use crate::batch::Cancel;
 use crate::cache::SynthesisCache;
 use crate::commands::EngineStatus;
 use crate::engine::{KokoroEngine, SynthesisEngine};
-use crate::profile::{self, EngineProfile};
 use crate::lexicon::{Entry, Lexicon};
+use crate::profile::{self, EngineProfile};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::sync::RwLock;
 
-
 /// Roughly a 200-line script at 3 s per line. Bounded so a long session cannot
 /// grow without limit (NFR-1.8).
 const CACHE_ENTRIES: usize = 256;
+
+/// What is kept in `performance.json`. Numbers only, never script text (C5).
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Performance {
+    render_rtf: f32,
+}
 
 #[derive(Default)]
 struct Inner {
@@ -45,6 +50,9 @@ pub struct AppState {
     cache: Arc<Mutex<SynthesisCache>>,
     cancel: Arc<RwLock<Option<Cancel>>>,
     preview_cancel: Arc<RwLock<Option<Cancel>>>,
+    /// Render speed measured on this machine, persisted as one number.
+    render_rtf: Arc<Mutex<Option<f32>>>,
+    perf_path: Arc<RwLock<Option<PathBuf>>>,
 }
 
 impl Default for AppState {
@@ -59,6 +67,8 @@ impl Default for AppState {
             cache: Arc::new(Mutex::new(SynthesisCache::new(CACHE_ENTRIES))),
             cancel: Arc::default(),
             preview_cancel: Arc::default(),
+            render_rtf: Arc::default(),
+            perf_path: Arc::default(),
         }
     }
 }
@@ -133,6 +143,60 @@ impl AppState {
     fn invalidate_cache(&self) {
         if let Ok(mut c) = self.cache.lock() {
             c.clear();
+        }
+    }
+
+    // --- Render speed (FR-4.13) ---
+
+    /// Read the measured render speed. Missing or unreadable means no
+    /// measurement yet, and the benchmark default applies.
+    pub async fn init_performance(&self, path: PathBuf) {
+        let rtf = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<Performance>(&s).ok())
+            .map(|p| p.render_rtf)
+            .filter(|r| r.is_finite() && *r > 0.0);
+        if let Ok(mut slot) = self.render_rtf.lock() {
+            *slot = rtf;
+        }
+        *self.perf_path.write().await = Some(path);
+    }
+
+    /// Wall seconds per second of synthesised audio on this machine.
+    pub fn render_rtf(&self) -> f32 {
+        self.render_rtf
+            .lock()
+            .ok()
+            .and_then(|r| *r)
+            .unwrap_or(crate::estimate::DEFAULT_RENDER_RTF)
+    }
+
+    /// Fold a finished render into the measured speed. Short renders are
+    /// ignored: per-call overhead dominates them and would skew the figure.
+    pub async fn record_render(&self, wall_secs: f32, synthesized_secs: f32) {
+        if synthesized_secs < 15.0 {
+            return;
+        }
+        let measured = wall_secs / synthesized_secs;
+        let updated = {
+            let Ok(mut slot) = self.render_rtf.lock() else {
+                return;
+            };
+            let next = match *slot {
+                Some(old) => old * 0.6 + measured * 0.4,
+                None => measured,
+            };
+            *slot = Some(next);
+            next
+        };
+        if let Some(path) = self.perf_path.read().await.clone() {
+            let body = serde_json::to_string(&Performance {
+                render_rtf: updated,
+            });
+            if let Ok(body) = body {
+                let _ = std::fs::create_dir_all(path.parent().unwrap_or(&path));
+                let _ = std::fs::write(&path, body);
+            }
         }
     }
 

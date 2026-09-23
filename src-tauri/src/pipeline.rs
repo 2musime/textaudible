@@ -25,12 +25,12 @@ pub const PREVIEW_MAX_SECS: f32 = 60.0;
 /// which a 4x margin had already cut off. Ten times the audio, with a two
 /// minute floor, leaves room for a busier machine than that.
 pub fn timeout_for(text: &str, speed: f32) -> Duration {
-    Duration::from_secs_f32((estimate::speech_secs(text, speed) * 10.0).max(120.0))
+    Duration::from_secs_f32((estimate::rough_secs(text, speed) * 10.0).max(120.0))
 }
 
 /// Refuse a preview that would keep the user waiting too long.
-pub fn check_preview_length(text: &str, speed: f32) -> Result<(), EngineError> {
-    let secs = estimate::speech_secs(text, speed);
+pub fn check_preview_length(text: &str, voice: &str, speed: f32) -> Result<(), EngineError> {
+    let secs = estimate::speech_secs(text, voice, speed);
     if secs > PREVIEW_MAX_SECS {
         return Err(EngineError::PreviewTooLong {
             secs: secs.round() as u32,

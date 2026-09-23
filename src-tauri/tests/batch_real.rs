@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use textaudible::batch::{BatchRequest, Cancel, LineOutcome, LineSpec, render};
 use textaudible::cache::SynthesisCache;
-use textaudible::engine::KokoroEngine;
+use textaudible::engine::{KokoroEngine, SynthesisEngine};
 
 fn workspace_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -69,6 +69,7 @@ async fn real_batch_renders_and_then_caches() {
         voice: "af_heart".into(),
         export_dir: dir.clone(),
         overwrite: true,
+        limit_secs: None,
     };
 
     let t0 = Instant::now();
@@ -172,6 +173,7 @@ async fn long_line_uses_the_whole_pool() {
             voice: "af_heart".into(),
             export_dir: dir,
             overwrite: true,
+            limit_secs: None,
         };
         let started = Instant::now();
         let out = render(
@@ -246,6 +248,7 @@ async fn digit_heavy_text_renders_instead_of_panicking() {
             voice: "af_heart".into(),
             export_dir: dir.clone(),
             overwrite: true,
+            limit_secs: None,
         },
         engines,
         Arc::new(Mutex::new(SynthesisCache::new(64))),
@@ -263,4 +266,144 @@ async fn digit_heavy_text_renders_instead_of_panicking() {
     }
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// FR-4.12 on the real engine: a one minute limit over a script roughly twice
+/// that long. Output must fit, should fill most of the minute, and the
+/// estimate for what was spoken should be close to what was written.
+///
+///     cargo test --release --test batch_real one_minute -- --ignored --nocapture
+#[tokio::test]
+#[ignore]
+async fn one_minute_limit_on_real_speech() {
+    let Some(engines) = pool(2).await else { return };
+
+    const TOPICS: [&str; 8] = [
+        "export settings",
+        "audio levels",
+        "colour grading",
+        "project folders",
+        "keyboard shortcuts",
+        "render queues",
+        "backup routines",
+        "caption styles",
+    ];
+    // Distinct sentences, including numbers, so G2P expansion is exercised.
+    let lines: Vec<LineSpec> = TOPICS
+        .iter()
+        .enumerate()
+        .map(|(i, t)| LineSpec {
+            text: format!(
+                "Most creators leave the {t} alone, and it costs them {} minutes a week. \
+                 Once you understand the {t}, the rest of the workflow gets simpler. \
+                 Spend ten minutes on the {t} today and you will feel it tomorrow.",
+                (i + 2) * 7
+            ),
+            speed: 1.0,
+            pause_after_ms: 300,
+        })
+        .collect();
+
+    let dir = std::env::temp_dir().join(format!("ta-real-limit-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+
+    let started = Instant::now();
+    let outcomes = render(
+        BatchRequest {
+            lines,
+            voice: "af_heart".into(),
+            export_dir: dir.clone(),
+            overwrite: true,
+            limit_secs: Some(60.0),
+        },
+        engines,
+        Arc::new(Mutex::new(SynthesisCache::new(256))),
+        Cancel::default(),
+        |s: &str| s.to_string(),
+        |_| {},
+    )
+    .await;
+    let wall = started.elapsed().as_secs_f32();
+
+    let mut written = 0.0;
+    for o in &outcomes {
+        if let LineOutcome::Written { path, .. } = o {
+            let r = hound::WavReader::open(path).expect("wav");
+            written += r.duration() as f32 / r.spec().sample_rate as f32;
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+
+    eprintln!("wrote {written:.1} s of speech in {wall:.1} s, outcomes {outcomes:?}");
+    assert!(written <= 60.0, "exceeded the limit: {written:.2} s");
+    assert!(
+        written >= 50.0,
+        "stopped well short of the limit: {written:.1} s"
+    );
+}
+
+/// FR-4.13 on the real engine: the estimate for a whole script against the
+/// audio actually written, for every voice.
+///
+///     cargo test --release --test batch_real estimate_matches -- --ignored --nocapture
+#[tokio::test]
+#[ignore]
+async fn estimate_matches_real_speech() {
+    let Some(engines) = pool(2).await else { return };
+    let lines: Vec<LineSpec> = [
+        "Good morning, and welcome to the weekly update.",
+        "Revenue was 48,500 dollars, up 12 percent on last month.",
+        "The team shipped three features and fixed 27 bugs.",
+        "Next week we start on the mobile release, planned for the 14th of October.",
+        "Questions go to the usual channel. Thanks for listening, and see you on Friday.",
+    ]
+    .iter()
+    .map(|t| LineSpec {
+        text: (*t).into(),
+        speed: 1.0,
+        pause_after_ms: 0,
+    })
+    .collect();
+
+    for voice in engines[0].voices() {
+        let estimated = textaudible::plan::survey(
+            &lines,
+            None,
+            |t| t.to_string(),
+            |t, s| textaudible::estimate::sentence_secs(t, &voice, s),
+            |c, s| textaudible::estimate::line_overhead_secs(c, &voice, s),
+        )
+        .full_secs;
+
+        let dir = std::env::temp_dir().join(format!("ta-est-{voice}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let outcomes = render(
+            BatchRequest {
+                lines: lines.clone(),
+                voice: voice.clone(),
+                export_dir: dir.clone(),
+                overwrite: true,
+                limit_secs: None,
+            },
+            engines.clone(),
+            Arc::new(Mutex::new(SynthesisCache::new(64))),
+            Cancel::default(),
+            |s: &str| s.to_string(),
+            |_| {},
+        )
+        .await;
+        let mut real = 0.0;
+        for o in &outcomes {
+            if let LineOutcome::Written { path, .. } = o {
+                let r = hound::WavReader::open(path).expect("wav");
+                real += r.duration() as f32 / r.spec().sample_rate as f32;
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        let err = (estimated - real) / real * 100.0;
+        eprintln!("{voice}: estimated {estimated:.1} s, real {real:.1} s, error {err:+.1}%");
+        assert!(err.abs() <= 10.0, "{voice} off by {err:.1}%");
+    }
 }

@@ -103,12 +103,16 @@ pub fn segments(line: &str) -> Vec<String> {
     // kokoro-en's own splitter, so segment boundaries agree with the
     // boundaries it would pick internally.
     let sentences = kokoro_en::split_sentences(trimmed);
-    let sentences: Vec<String> = if sentences.is_empty() {
-        vec![trimmed.to_owned()]
-    } else {
-        sentences
-    };
+    if sentences.is_empty() {
+        return pack(vec![trimmed.to_owned()]);
+    }
+    pack(sentences)
+}
 
+/// Merge sentences, in order, into segments up to the budget, and guarantee
+/// the phoneme ceiling on every one. Used directly by the length planner,
+/// which chooses its own sentence runs.
+pub fn pack(sentences: Vec<String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for sentence in sentences {
         let sentence = sentence.trim();

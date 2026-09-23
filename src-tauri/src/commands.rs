@@ -9,8 +9,8 @@ use crate::batch::{self, BatchRequest, LineOutcome, LineSpec, Progress};
 use crate::engine::KokoroEngine;
 use crate::error::{AudioError, EngineError, UiError};
 use crate::lexicon::Entry;
-use crate::pipeline;
 use crate::state::AppState;
+use crate::{estimate, pipeline, plan};
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::{Emitter, State};
@@ -60,7 +60,7 @@ async fn preview(
     voice: &str,
     speed: f32,
 ) -> Result<PreviewResult, UiError> {
-    pipeline::check_preview_length(spoken, speed)?;
+    pipeline::check_preview_length(spoken, voice, speed)?;
     let engine = engine_or_reason(state).await?;
     let cancel = state.begin_preview().await;
 
@@ -183,6 +183,77 @@ pub async fn preview_pronunciation(
 /// rather than polling, so a long render never blocks the interface (NFR-2.1).
 pub const RENDER_PROGRESS: &str = "render:progress";
 
+/// Longest output a render may produce. Past this the wait runs to many
+/// minutes on the target machine, and a script that long belongs in parts.
+pub const MAX_OUTPUT_SECS: f32 = 30.0 * 60.0;
+
+/// What the UI shows before a render: how long the speech will be, where the
+/// limit will cut, and how long making it will take here.
+#[derive(Debug, Serialize)]
+pub struct ScriptEstimate {
+    pub full_secs: f32,
+    pub output_secs: f32,
+    pub line_secs: Vec<f32>,
+    pub cut: Option<plan::Cut>,
+    pub wait_secs_low: f32,
+    pub wait_secs_high: f32,
+}
+
+fn check_limit(limit_secs: Option<f32>) -> Result<(), UiError> {
+    match limit_secs {
+        Some(l) if !(l > 0.0 && l <= MAX_OUTPUT_SECS) => Err(UiError::new(
+            "bad_limit",
+            "That length limit is not available.\nChoose 1, 3 or 5 minutes, or the full text.",
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// FR-4.13: estimate before rendering. Cheap enough to run as the user types:
+/// no synthesis, and G2P counts are remembered per sentence (estimate.rs).
+#[tauri::command]
+pub async fn estimate_script(
+    state: State<'_, AppState>,
+    lines: Vec<LineSpec>,
+    voice: String,
+    limit_secs: Option<f32>,
+) -> Result<ScriptEstimate, UiError> {
+    check_limit(limit_secs)?;
+    let lexicon = state.lexicon_snapshot().await;
+    let rtf = state.render_rtf();
+    let survey = tauri::async_runtime::spawn_blocking(move || {
+        plan::survey(
+            &lines,
+            limit_secs,
+            |t| lexicon.apply(t),
+            |t, speed| estimate::sentence_secs(t, &voice, speed),
+            |chars, speed| estimate::line_overhead_secs(chars, &voice, speed),
+        )
+    })
+    .await
+    .map_err(|e| {
+        UiError::new(
+            "estimate_failed",
+            &format!("Could not estimate this script.\nDetails: {e}"),
+        )
+    })?;
+
+    // The render covers a little past the limit so the real cut can land on
+    // any sentence near it; the wait reflects that.
+    let rendered = limit_secs.map_or(survey.full_secs, |l| {
+        survey.full_secs.min(l * (1.0 + plan::OVERSHOOT))
+    });
+    let wait = rendered * rtf;
+    Ok(ScriptEstimate {
+        full_secs: survey.full_secs,
+        output_secs: survey.output_secs,
+        line_secs: survey.line_secs,
+        cut: survey.cut,
+        wait_secs_low: wait * 0.8,
+        wait_secs_high: wait * 1.25,
+    })
+}
+
 #[tauri::command]
 pub async fn render_script(
     app: tauri::AppHandle,
@@ -191,7 +262,9 @@ pub async fn render_script(
     voice: String,
     export_dir: String,
     overwrite: bool,
+    limit_secs: Option<f32>,
 ) -> Result<Vec<LineOutcome>, UiError> {
+    check_limit(limit_secs)?;
     if lines.iter().all(|l| l.text.trim().is_empty()) {
         return Err(UiError::new(
             "nothing_to_render",
@@ -216,8 +289,32 @@ pub async fn render_script(
     // the user edits a pronunciation while it runs.
     let lexicon = state.lexicon_snapshot().await;
 
+    if limit_secs.is_none() {
+        let full = plan::survey(
+            &lines,
+            None,
+            |t| lexicon.apply(t),
+            |t, speed| estimate::sentence_secs(t, &voice, speed),
+            |chars, speed| estimate::line_overhead_secs(chars, &voice, speed),
+        )
+        .full_secs;
+        if full > MAX_OUTPUT_SECS {
+            return Err(UiError::new(
+                "too_long",
+                &format!(
+                    "This script would run about {} minutes, longer than one render can make.\n\
+                     Choose a length limit, or split the script into parts of 30 minutes or less.",
+                    (full / 60.0).round() as u32
+                ),
+            ));
+        }
+    }
+
     let cancel = state.begin_render().await;
     let cache = state.cache();
+    let started = std::time::Instant::now();
+    let synthesized = Arc::new(std::sync::Mutex::new(0.0f32));
+    let seen = Arc::clone(&synthesized);
 
     let outcomes = batch::render(
         BatchRequest {
@@ -225,18 +322,31 @@ pub async fn render_script(
             voice,
             export_dir: dir,
             overwrite,
+            limit_secs,
         },
         engines,
         cache,
         cancel,
         move |text: &str| lexicon.apply(text),
         move |p: Progress| {
+            if let Progress::Finished {
+                synthesized_secs, ..
+            } = &p
+                && let Ok(mut s) = seen.lock()
+            {
+                *s = *synthesized_secs;
+            }
             // A dropped event must not abort the render; the summary still
             // arrives through the command's return value.
             let _ = app.emit(RENDER_PROGRESS, &p);
         },
     )
     .await;
+
+    let synthesized = synthesized.lock().map(|s| *s).unwrap_or(0.0);
+    state
+        .record_render(started.elapsed().as_secs_f32(), synthesized)
+        .await;
 
     state.end_render().await;
     Ok(outcomes)

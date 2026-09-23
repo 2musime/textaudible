@@ -4,6 +4,9 @@ import Waveform from "./Waveform";
 import {
   cancelPreview,
   cancelRender,
+  estimateScript,
+  formatDuration,
+  formatWait,
   onRenderProgress,
   previewLine,
   renderScript,
@@ -11,8 +14,45 @@ import {
   wavToUrl,
   type LineOutcome,
   type LineSpec,
+  type ScriptEstimate,
   type UiError,
 } from "./api";
+
+/** FR-4.12. `null` is the full text. */
+const LIMITS: { label: string; secs: number | null }[] = [
+  { label: "1 min", secs: 60 },
+  { label: "3 min", secs: 180 },
+  { label: "5 min", secs: 300 },
+  { label: "Full text", secs: null },
+];
+
+/** Full text past this gets a gentle warning; past the cap it is refused. */
+const LONG_SECS = 10 * 60;
+const MAX_SECS = 30 * 60;
+
+function loadLimit(): number | null {
+  try {
+    const v = localStorage.getItem("lengthLimit");
+    if (v === "full") return null;
+    const n = Number(v);
+    return LIMITS.some((l) => l.secs === n) ? n : 300;
+  } catch {
+    return 300;
+  }
+}
+
+/** The backend reports UTF-8 byte offsets; the editor counts UTF-16 units. */
+function byteToIndex(text: string, byteOffset: number): number {
+  const enc = new TextEncoder();
+  let bytes = 0;
+  let i = 0;
+  for (const ch of text) {
+    if (bytes >= byteOffset) break;
+    bytes += enc.encode(ch).length;
+    i += ch.length;
+  }
+  return i;
+}
 
 /** With no progress for this long, say the render is still going. */
 const STALL_MS = 60_000;
@@ -50,6 +90,10 @@ export default function Studio({
   const [pauseMs, setPauseMs] = useState(0);
   const [overwrite, setOverwrite] = useState(false);
   const [caret, setCaret] = useState(0);
+  const [limit, setLimit] = useState<number | null>(loadLimit);
+  const [estimate, setEstimate] = useState<ScriptEstimate | null>(null);
+  const estimateId = useRef(0);
+  const editorRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [previewing, setPreviewing] = useState(false);
   const [rendering, setRendering] = useState(false);
@@ -86,8 +130,10 @@ export default function Studio({
         setOutcomes((o) => ({ ...o, [p.index]: p.outcome }));
       } else {
         const bits = [`${p.written} file${p.written === 1 ? "" : "s"} written`];
+        if (p.output_secs > 0)
+          bits.push(`${formatDuration(p.output_secs)} of speech`);
         if (p.failed) bits.push(`${p.failed} failed`);
-        if (p.skipped) bits.push(`${p.skipped} skipped`);
+        if (p.limit_reached) bits.push("stopped at the length limit");
         if (p.cancelled) bits.push("stopped early");
         setSummary(bits.join(", "));
         setStopping(false);
@@ -125,27 +171,52 @@ export default function Studio({
   }, [script, caret]);
   const currentLine = lines[caretLine] ?? "";
 
-  /**
-   * Rough render time, re-derived from measurement on 22 Sep 2026. Speech runs
-   * near 23.3 characters per second of audio, and the effective RTF across the
-   * two engine pool is 0.53 on a machine that is also being used for other
-   * things. Together that is about 44 characters rendered per second.
-   *
-   * The previous constants assumed 14 characters per second and RTF 0.565,
-   * which over-stated the wait by roughly 1.8x. Checked against a real render:
-   * 1526 characters took 32 to 38 seconds, and this predicts 35.
-   *
-   * Deliberately vague wording, because a wrong precise number is worse than
-   * an honest approximation, and an idle machine is nearly twice as fast.
-   */
-  const estimate = useMemo(() => {
-    const chars = spoken.join(" ").length;
-    if (chars === 0) return null;
-    const seconds = Math.max(1, Math.round(chars / 44));
-    if (seconds < 60) return `about ${seconds} seconds`;
-    const mins = Math.round(seconds / 60);
-    return `about ${mins} minute${mins === 1 ? "" : "s"}`;
-  }, [spoken]);
+  useEffect(() => {
+    try {
+      localStorage.setItem("lengthLimit", limit === null ? "full" : String(limit));
+    } catch {
+      /* a remembered choice is a convenience */
+    }
+  }, [limit]);
+
+  // Re-estimate after a pause in typing. Stale replies are dropped by number.
+  useEffect(() => {
+    if (spoken.length === 0) {
+      setEstimate(null);
+      return;
+    }
+    const id = ++estimateId.current;
+    const timer = setTimeout(() => {
+      const specs = lines.map((text) => ({
+        text,
+        speed,
+        pause_after_ms: pauseMs,
+      }));
+      estimateScript(specs, voice, limit)
+        .then((e) => {
+          if (id === estimateId.current) setEstimate(e);
+        })
+        .catch(() => {
+          // An estimate is advice; failing to make one must not block work.
+          if (id === estimateId.current) setEstimate(null);
+        });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [lines, voice, speed, pauseMs, limit, spoken.length]);
+
+  const tooLong =
+    limit === null && estimate !== null && estimate.full_secs > MAX_SECS;
+
+  function showCut() {
+    const cut = estimate?.cut;
+    const el = editorRef.current;
+    if (!cut || !el) return;
+    const before = lines.slice(0, cut.line).reduce((n, l) => n + l.length + 1, 0);
+    const at = before + byteToIndex(lines[cut.line] ?? "", cut.offset);
+    el.focus();
+    el.setSelectionRange(at, script.length);
+    setCaret(at);
+  }
 
   const busy = previewing || rendering;
 
@@ -211,7 +282,13 @@ export default function Studio({
       pause_after_ms: pauseMs,
     }));
     try {
-      await renderScript({ lines: specs, voice, exportDir, overwrite });
+      await renderScript({
+        lines: specs,
+        voice,
+        exportDir,
+        overwrite,
+        limitSecs: limit,
+      });
     } catch (e) {
       setError(toUiError(e));
     } finally {
@@ -239,7 +316,9 @@ export default function Studio({
       ? "write a line first"
       : !exportDir
         ? "choose a folder to save into"
-        : null;
+        : tooLong
+          ? "longer than 30 minutes: choose a length limit"
+          : null;
 
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   const remaining = total > 0 && done > 0 ? total - done : null;
@@ -253,11 +332,12 @@ export default function Studio({
             <span className="section-meta">
               {spoken.length === 0
                 ? "no lines yet"
-                : `${spoken.length} line${spoken.length === 1 ? "" : "s"}${estimate ? `, ${estimate}` : ""}`}
+                : `${spoken.length} line${spoken.length === 1 ? "" : "s"}${estimate ? `, ${formatDuration(estimate.full_secs)} of speech` : ""}`}
             </span>
           </div>
 
           <textarea
+            ref={editorRef}
             className="script"
             value={script}
             onChange={(e) => {
@@ -271,6 +351,43 @@ export default function Studio({
             spellCheck
             disabled={rendering}
           />
+
+          {estimate && (
+            <div className="estimate">
+              <p>
+                About <b>{formatDuration(estimate.output_secs)}</b> of speech
+                {limit !== null && !estimate.cut
+                  ? `, the text ends before the ${formatDuration(limit)} limit`
+                  : ""}
+                . Making it takes{" "}
+                {formatWait(estimate.wait_secs_low, estimate.wait_secs_high)}{" "}
+                on this computer.
+              </p>
+              {estimate.cut && (
+                <p className="estimate-cut">
+                  Speech stops near line {estimate.cut.line + 1}.{" "}
+                  {estimate.cut.words_left} word
+                  {estimate.cut.words_left === 1 ? "" : "s"} after that will
+                  not be spoken.{" "}
+                  <button className="link" onClick={showCut}>
+                    Show where
+                  </button>
+                </p>
+              )}
+              {limit === null && estimate.full_secs > LONG_SECS && !tooLong && (
+                <p className="estimate-warn">
+                  This is a long render. A length limit keeps the wait
+                  shorter.
+                </p>
+              )}
+              {tooLong && (
+                <p className="estimate-warn">
+                  This script is longer than one render can make (30
+                  minutes). Choose a length limit, or split it into parts.
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="stage">
             <Waveform wav={wav} playing={playing} />
@@ -373,9 +490,11 @@ export default function Studio({
                 if (!o) return null;
                 const state =
                   o.kind === "written"
-                    ? o.cached
-                      ? "unchanged"
-                      : "saved"
+                    ? o.trimmed
+                      ? "saved, cut at the limit"
+                      : o.cached
+                        ? "unchanged"
+                        : "saved"
                     : o.kind === "failed"
                       ? o.error.split("\n")[0]
                       : o.kind === "skipped"
@@ -395,6 +514,31 @@ export default function Studio({
       </div>
 
       <div className="rail">
+        <section className="section">
+          <div className="section-head">
+            <h2>Length</h2>
+          </div>
+          <div className="segmented" role="radiogroup" aria-label="Length limit">
+            {LIMITS.map((l) => (
+              <button
+                key={l.label}
+                role="radio"
+                aria-checked={limit === l.secs}
+                className={limit === l.secs ? "on" : ""}
+                onClick={() => setLimit(l.secs)}
+                disabled={rendering}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
+          <p className="hint">
+            {limit === null
+              ? "Speaks the whole script."
+              : `Never longer than ${formatDuration(limit)}. Stops at the last whole sentence that fits, or sooner if the text ends.`}
+          </p>
+        </section>
+
         <section className="section">
           <div className="section-head">
             <h2>Voice</h2>

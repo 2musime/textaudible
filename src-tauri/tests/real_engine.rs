@@ -108,7 +108,7 @@ async fn preview_path_speaks_a_digit_heavy_paragraph() {
     let engine = Arc::new(engine);
     let text = "1234567890 1234567890 1234567890 1234567890 1234567890 1234567890. \
                 The plan costs 49 dollars a month for 20000 words.";
-    pipeline::check_preview_length(text, 1.0).expect("short enough to preview");
+    pipeline::check_preview_length(text, "af_heart", 1.0).expect("short enough to preview");
 
     let audio = pipeline::speak(&engine, text, "af_heart", 1.0, &Cancel::default(), |t| {
         pipeline::timeout_for(t, 1.0)

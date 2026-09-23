@@ -28,17 +28,25 @@
 //! A long line produces several that render at the same time and are joined
 //! back in order, so the file written is the same file, sooner.
 //!
-//! A line's outcome is emitted by whichever worker finishes that line's last
-//! segment, so progress still arrives as the render proceeds rather than in one
-//! burst at the end.
+//! # Why lines are finished in script order
+//!
+//! Workers finish segments out of order, but the length limit (FR-4.12) is a
+//! property of the script as spoken, so a line can only be judged once every
+//! line before it is known. Completed lines wait for their predecessors, then
+//! finish in order against a running total of real samples. That total, not
+//! the estimate, is what guarantees the output never exceeds the limit.
+//!
+//! Segments are planned by `plan.rs`, which also decides how much text is
+//! worth rendering at all. Once the limit is reached, workers stop taking new
+//! segments.
 
 use crate::audio::{self};
 use crate::cache::{CacheKey, SynthesisCache};
 use crate::engine::{Audio, SAMPLE_RATE, SynthesisEngine, SynthesisRequest};
-use crate::{pipeline, segment};
+use crate::{estimate, pipeline, plan};
 use serde::Serialize;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// One line of the script, with its own delivery settings (FR-4.9).
@@ -61,9 +69,18 @@ fn default_speed() -> f32 {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum LineOutcome {
-    Written { path: String, cached: bool },
-    Skipped { reason: String },
-    Failed { error: String },
+    /// `trimmed` means the length limit cut this line short.
+    Written {
+        path: String,
+        cached: bool,
+        trimmed: bool,
+    },
+    Skipped {
+        reason: String,
+    },
+    Failed {
+        error: String,
+    },
     Cancelled,
 }
 
@@ -82,6 +99,13 @@ pub enum Progress {
         failed: usize,
         skipped: usize,
         cancelled: bool,
+        /// Seconds of audio written, gaps included.
+        output_secs: f32,
+        /// True when the length limit stopped the render before the text ended.
+        limit_reached: bool,
+        /// Seconds of audio the engines produced in this render, cache hits
+        /// excluded. With the wall time, this is the machine's real speed.
+        synthesized_secs: f32,
     },
 }
 
@@ -104,6 +128,8 @@ pub struct BatchRequest {
     pub voice: String,
     pub export_dir: PathBuf,
     pub overwrite: bool,
+    /// FR-4.12: a ceiling on output length. `None` renders the whole script.
+    pub limit_secs: Option<f32>,
 }
 
 /// Append silence so the pause is part of the rendered file.
@@ -115,9 +141,12 @@ fn with_pause(mut audio: Audio, pause_ms: u32) -> Audio {
     audio
 }
 
+/// Fade applied where the limit cuts into a line, so it ends rather than stops.
+const CUT_FADE_MS: u64 = 50;
+
 /// Render a script.
 ///
-/// `prepare` turns raw line text into the text the engine should speak, so the
+/// `prepare` turns raw text into the text the engine should speak, so the
 /// caller owns the lexicon and normalisation order and this module stays
 /// testable without them.
 #[allow(clippy::too_many_arguments)]
@@ -137,80 +166,95 @@ where
     let total = request.lines.len();
     on_progress(Progress::Started { total });
 
-    let outcomes: Arc<Mutex<Vec<Option<LineOutcome>>>> = Arc::new(Mutex::new(vec![None; total]));
-    let request = Arc::new(request);
-    let prepare: Arc<dyn Fn(&str) -> String + Send + Sync> = Arc::new(prepare);
-    let on_progress = Arc::new(on_progress);
+    let voice = request.voice.clone();
+    let planned = plan::plan(
+        &request.lines,
+        request.limit_secs,
+        &prepare,
+        |t, speed| estimate::sentence_secs(t, &voice, speed),
+        |chars, speed| estimate::line_overhead_secs(chars, &voice, speed),
+    );
 
-    // Plan the whole render up front. Blank lines never reach a worker: they
-    // are reported here and contribute no segments.
-    let mut jobs: Vec<SegmentJob> = Vec::new();
-    let mut lines: Vec<LineState> = Vec::with_capacity(total);
-    for (index, line) in request.lines.iter().enumerate() {
-        let spoken = prepare(&line.text);
-        let pieces = segment::segments(&spoken);
-        if pieces.is_empty() {
-            let outcome = LineOutcome::Skipped {
-                reason: "Blank line".into(),
-            };
-            if let Ok(mut slot) = outcomes.lock() {
-                slot[index] = Some(outcome.clone());
-            }
-            on_progress(Progress::Line { index, outcome });
-            lines.push(LineState::default());
-            continue;
-        }
-        lines.push(LineState::with_parts(pieces.len()));
-        for (seq, text) in pieces.into_iter().enumerate() {
-            jobs.push(SegmentJob { index, seq, text });
-        }
+    let mut lines: Vec<LineState> = (0..total).map(|_| LineState::default()).collect();
+    for (i, state) in lines.iter_mut().enumerate() {
+        let parts = planned.segments.iter().filter(|s| s.line == i).count();
+        state.kind = if parts > 0 {
+            LineKind::Planned
+        } else if planned.line_secs[i] > 0.0 {
+            LineKind::BeyondLimit
+        } else {
+            LineKind::Blank
+        };
+        *state.parts.get_mut().unwrap_or_else(|e| e.into_inner()) = vec![None; parts];
+        state.remaining = AtomicUsize::new(parts);
+        state.all_cached = AtomicBool::new(true);
     }
 
-    let jobs = Arc::new(jobs);
-    let lines = Arc::new(lines);
-    let next = Arc::new(AtomicUsize::new(0));
+    let mut seq_in_line = vec![0usize; total];
+    let jobs: Vec<SegmentJob> = planned
+        .segments
+        .into_iter()
+        .map(|s| {
+            let seq = seq_in_line[s.line];
+            seq_in_line[s.line] += 1;
+            SegmentJob {
+                index: s.line,
+                seq,
+                text: s.text,
+            }
+        })
+        .collect();
 
+    let shared = Arc::new(Shared {
+        request,
+        lines,
+        order: Mutex::new(Order {
+            next: 0,
+            written_samples: 0,
+            outcomes: vec![None; total],
+        }),
+        limit_reached: AtomicBool::new(false),
+        synthesized: AtomicU64::new(0),
+        cancel,
+        on_progress: Box::new(on_progress),
+    });
+
+    // Blank and unplanned lines at the head of the script can finish at once.
+    shared.advance();
+
+    let jobs = Arc::new(jobs);
+    let next = Arc::new(AtomicUsize::new(0));
     let worker_count = engines.len().max(1).min(jobs.len().max(1));
     let mut handles = Vec::with_capacity(worker_count);
 
     for engine in engines.into_iter().take(worker_count) {
-        let (next, jobs, lines, outcomes, request, cache, cancel, on_progress) = (
+        let (next, jobs, shared, cache) = (
             Arc::clone(&next),
             Arc::clone(&jobs),
-            Arc::clone(&lines),
-            Arc::clone(&outcomes),
-            Arc::clone(&request),
+            Arc::clone(&shared),
             Arc::clone(&cache),
-            cancel.clone(),
-            Arc::clone(&on_progress),
         );
-
         handles.push(tokio::spawn(async move {
             loop {
+                if shared.limit_reached.load(Ordering::SeqCst) {
+                    break;
+                }
                 let job_index = next.fetch_add(1, Ordering::SeqCst);
                 let Some(job) = jobs.get(job_index) else {
                     break;
                 };
-                let state = &lines[job.index];
+                let state = &shared.lines[job.index];
 
-                if cancel.is_cancelled() {
+                if shared.cancel.is_cancelled() {
                     state.fail("Cancelled".into());
                 } else {
-                    render_segment(&engine, &request, job, state, &cache).await;
+                    render_segment(&engine, &shared, job, state, &cache).await;
                 }
 
-                // Whoever completes the last segment of a line owns finishing
-                // it. `fetch_sub` returning 1 happens exactly once per line, so
-                // no lock is needed to decide that.
+                // `fetch_sub` returning 1 happens exactly once per line.
                 if state.remaining.fetch_sub(1, Ordering::SeqCst) == 1 {
-                    let outcome = finish_line(&request, job.index, state, cancel.is_cancelled());
-                    if let Ok(mut slot) = outcomes.lock() {
-                        slot[job.index] = Some(outcome.clone());
-                    }
-                    on_progress(Progress::Line {
-                        index: job.index,
-                        outcome,
-                    });
+                    state.complete.store(true, Ordering::SeqCst);
+                    shared.advance();
                 }
             }
         }));
@@ -220,33 +264,30 @@ where
         let _ = h.await;
     }
 
-    let finals: Vec<LineOutcome> = outcomes
-        .lock()
-        .map(|g| {
-            g.iter()
+    // Lines whose segments were never taken, because of Stop or the limit.
+    shared.finish_rest();
+
+    let (finals, output_samples) = match shared.order.lock() {
+        Ok(o) => (
+            o.outcomes
+                .iter()
                 .cloned()
                 .map(|o| o.unwrap_or(LineOutcome::Cancelled))
-                .collect()
-        })
-        .unwrap_or_default();
+                .collect::<Vec<_>>(),
+            o.written_samples,
+        ),
+        Err(_) => (vec![LineOutcome::Cancelled; total], 0),
+    };
 
-    let written = finals
-        .iter()
-        .filter(|o| matches!(o, LineOutcome::Written { .. }))
-        .count();
-    let failed = finals
-        .iter()
-        .filter(|o| matches!(o, LineOutcome::Failed { .. }))
-        .count();
-    let skipped = finals
-        .iter()
-        .filter(|o| matches!(o, LineOutcome::Skipped { .. }))
-        .count();
-    on_progress(Progress::Finished {
-        written,
-        failed,
-        skipped,
-        cancelled: cancel.is_cancelled(),
+    let count = |f: fn(&LineOutcome) -> bool| finals.iter().filter(|o| f(o)).count();
+    (shared.on_progress)(Progress::Finished {
+        written: count(|o| matches!(o, LineOutcome::Written { .. })),
+        failed: count(|o| matches!(o, LineOutcome::Failed { .. })),
+        skipped: count(|o| matches!(o, LineOutcome::Skipped { .. })),
+        cancelled: shared.cancel.is_cancelled(),
+        output_secs: output_samples as f32 / SAMPLE_RATE as f32,
+        limit_reached: shared.limit_reached.load(Ordering::SeqCst),
+        synthesized_secs: shared.synthesized.load(Ordering::SeqCst) as f32 / SAMPLE_RATE as f32,
     });
 
     finals
@@ -259,15 +300,26 @@ struct SegmentJob {
     text: String,
 }
 
+#[derive(Default, Clone, Copy, PartialEq)]
+enum LineKind {
+    #[default]
+    Blank,
+    /// Has words, but the plan left it out: it falls past the limit.
+    BeyondLimit,
+    Planned,
+}
+
 /// Where a line's segments accumulate until the line is complete.
 #[derive(Default)]
 struct LineState {
+    kind: LineKind,
     /// Rendered audio per segment, in script order. `None` means that segment
-    /// failed, which fails the line.
+    /// failed or never ran.
     parts: Mutex<Vec<Option<Audio>>>,
-    /// Counts down to zero as segments land. The worker that takes it to zero
-    /// assembles and writes the line.
+    /// Counts down to zero as segments land.
     remaining: AtomicUsize,
+    /// Every segment has landed, so the line can be judged.
+    complete: AtomicBool,
     /// Set by the first segment that fails, so the line reports a real reason
     /// rather than a generic one.
     error: Mutex<Option<String>>,
@@ -277,15 +329,6 @@ struct LineState {
 }
 
 impl LineState {
-    fn with_parts(n: usize) -> Self {
-        Self {
-            parts: Mutex::new(vec![None; n]),
-            remaining: AtomicUsize::new(n),
-            error: Mutex::new(None),
-            all_cached: AtomicBool::new(true),
-        }
-    }
-
     fn fail(&self, reason: String) {
         if let Ok(mut slot) = self.error.lock() {
             slot.get_or_insert(reason);
@@ -293,15 +336,212 @@ impl LineState {
     }
 }
 
+/// Everything the workers share for one render.
+struct Shared {
+    request: BatchRequest,
+    lines: Vec<LineState>,
+    order: Mutex<Order>,
+    limit_reached: AtomicBool,
+    /// Samples produced by synthesis, not the cache.
+    synthesized: AtomicU64,
+    cancel: Cancel,
+    on_progress: Box<dyn Fn(Progress) + Send + Sync>,
+}
+
+/// Script-order bookkeeping, behind one lock so lines finish in order.
+struct Order {
+    /// First line not yet finished.
+    next: usize,
+    /// Samples written so far, gaps included. Compared against the limit.
+    written_samples: u64,
+    outcomes: Vec<Option<LineOutcome>>,
+}
+
+impl Shared {
+    fn limit_samples(&self) -> Option<u64> {
+        self.request
+            .limit_secs
+            .map(|s| (s.max(0.0) as f64 * SAMPLE_RATE as f64) as u64)
+    }
+
+    /// Finish every line that is ready, in order, stopping at the first that
+    /// is still rendering.
+    fn advance(&self) {
+        let Ok(mut order) = self.order.lock() else {
+            return;
+        };
+        while order.next < self.lines.len() {
+            let i = order.next;
+            let state = &self.lines[i];
+            let ready = state.kind != LineKind::Planned || state.complete.load(Ordering::SeqCst);
+            if !ready {
+                break;
+            }
+            let outcome = self.finish_line(i, &mut order);
+            self.publish(i, outcome, &mut order);
+        }
+    }
+
+    /// After the workers stop: whatever is left was never rendered.
+    fn finish_rest(&self) {
+        self.advance();
+        let Ok(mut order) = self.order.lock() else {
+            return;
+        };
+        while order.next < self.lines.len() {
+            let i = order.next;
+            let outcome = match self.lines[i].kind {
+                LineKind::Blank => blank(),
+                _ if self.limit_reached.load(Ordering::SeqCst) => self.beyond_limit(),
+                _ => LineOutcome::Cancelled,
+            };
+            self.publish(i, outcome, &mut order);
+        }
+    }
+
+    fn publish(&self, i: usize, outcome: LineOutcome, order: &mut Order) {
+        order.outcomes[i] = Some(outcome.clone());
+        order.next = i + 1;
+        (self.on_progress)(Progress::Line { index: i, outcome });
+    }
+
+    fn beyond_limit(&self) -> LineOutcome {
+        let mins = self.request.limit_secs.unwrap_or(0.0) / 60.0;
+        LineOutcome::Skipped {
+            reason: format!("Beyond the {} minute limit", format_minutes(mins)),
+        }
+    }
+
+    /// Judge one line against the limit and write it.
+    fn finish_line(&self, index: usize, order: &mut Order) -> LineOutcome {
+        let state = &self.lines[index];
+        match state.kind {
+            LineKind::Blank => return blank(),
+            LineKind::BeyondLimit => {
+                self.limit_reached.store(true, Ordering::SeqCst);
+                return self.beyond_limit();
+            }
+            LineKind::Planned => {}
+        }
+        if self.limit_reached.load(Ordering::SeqCst) {
+            return self.beyond_limit();
+        }
+        if self.cancel.is_cancelled() {
+            return LineOutcome::Cancelled;
+        }
+        if let Ok(err) = state.error.lock()
+            && let Some(e) = err.clone()
+        {
+            return LineOutcome::Failed { error: e };
+        }
+        let Ok(parts) = state.parts.lock() else {
+            return LineOutcome::Failed {
+                error: "Internal error joining rendered audio".into(),
+            };
+        };
+
+        let room = self
+            .limit_samples()
+            .map(|l| l.saturating_sub(order.written_samples));
+
+        // Take whole segments while they fit. Segments near the expected cut
+        // are single sentences (plan.rs), so this stops at a sentence.
+        let mut samples: Vec<f32> = Vec::new();
+        let mut trimmed = false;
+        for part in parts.iter() {
+            let Some(audio) = part else {
+                return LineOutcome::Failed {
+                    error: "A part of this line did not render".into(),
+                };
+            };
+            if let Some(room) = room
+                && (samples.len() + audio.samples.len()) as u64 > room
+            {
+                trimmed = true;
+                break;
+            }
+            samples.extend_from_slice(&audio.samples);
+        }
+        drop(parts);
+
+        if trimmed {
+            self.limit_reached.store(true, Ordering::SeqCst);
+            if samples.is_empty() {
+                return self.beyond_limit();
+            }
+            fade_out(&mut samples);
+        }
+
+        let line = &self.request.lines[index];
+        let mut audio = Audio { samples };
+        if !trimmed {
+            // The gap is part of the output, so it is held to the limit too.
+            let pause = room.map_or(line.pause_after_ms, |room| {
+                let left = room.saturating_sub(audio.samples.len() as u64);
+                line.pause_after_ms
+                    .min((left * 1000 / SAMPLE_RATE as u64) as u32)
+            });
+            audio = with_pause(audio, pause);
+        }
+
+        let name = audio::line_filename(index, &line.text);
+        let path = match audio::resolve_export_path(&self.request.export_dir, &name) {
+            Ok(p) => p,
+            Err(e) => {
+                return LineOutcome::Failed {
+                    error: e.to_string(),
+                };
+            }
+        };
+        match audio::write_wav(&path, &audio, self.request.overwrite) {
+            Ok(()) => {
+                order.written_samples += audio.samples.len() as u64;
+                LineOutcome::Written {
+                    path: path.display().to_string(),
+                    cached: state.all_cached.load(Ordering::SeqCst),
+                    trimmed,
+                }
+            }
+            Err(e) => LineOutcome::Failed {
+                error: e.to_string(),
+            },
+        }
+    }
+}
+
+fn blank() -> LineOutcome {
+    LineOutcome::Skipped {
+        reason: "Blank line".into(),
+    }
+}
+
+fn format_minutes(mins: f32) -> String {
+    if (mins - mins.round()).abs() < 0.01 {
+        format!("{}", mins.round() as u32)
+    } else {
+        format!("{mins:.1}")
+    }
+}
+
+/// Linear fade over the last [`CUT_FADE_MS`].
+fn fade_out(samples: &mut [f32]) {
+    let n = ((SAMPLE_RATE as u64 * CUT_FADE_MS / 1000) as usize).min(samples.len());
+    let start = samples.len() - n;
+    for (k, s) in samples[start..].iter_mut().enumerate() {
+        *s *= 1.0 - (k + 1) as f32 / n as f32;
+    }
+}
+
 /// Render one segment into its slot. Failures are recorded on the line rather
 /// than returned, because the line is only judged once all its segments land.
 async fn render_segment<E: SynthesisEngine + 'static>(
     engine: &Arc<E>,
-    request: &BatchRequest,
+    shared: &Shared,
     job: &SegmentJob,
     state: &LineState,
     cache: &Arc<Mutex<SynthesisCache>>,
 ) {
+    let request = &shared.request;
     let speed = request.lines[job.index].speed;
     // Keyed on the segment, not the line, so an edit to one sentence of a long
     // paragraph still hits the cache for every other sentence in it.
@@ -320,6 +560,9 @@ async fn render_segment<E: SynthesisEngine + 'static>(
             let limit = pipeline::timeout_for(&job.text, speed);
             match pipeline::synthesize_guarded(engine, req, limit).await {
                 Ok(a) => {
+                    shared
+                        .synthesized
+                        .fetch_add(a.samples.len() as u64, Ordering::SeqCst);
                     if let Ok(mut c) = cache.lock() {
                         c.insert(key, a.clone());
                     }
@@ -337,65 +580,6 @@ async fn render_segment<E: SynthesisEngine + 'static>(
         && let Some(slot) = parts.get_mut(job.seq)
     {
         *slot = Some(audio);
-    }
-}
-
-/// Join a line's segments and write the file.
-fn finish_line(
-    request: &BatchRequest,
-    index: usize,
-    state: &LineState,
-    cancelled: bool,
-) -> LineOutcome {
-    if cancelled {
-        return LineOutcome::Cancelled;
-    }
-    if let Ok(err) = state.error.lock()
-        && let Some(e) = err.clone()
-    {
-        return LineOutcome::Failed { error: e };
-    }
-
-    let Ok(parts) = state.parts.lock() else {
-        return LineOutcome::Failed {
-            error: "Internal error joining rendered audio".into(),
-        };
-    };
-
-    // Segments concatenate by plain append, which is what kokoro-en does with
-    // its own internal chunks, so a split line sounds like an unsplit one.
-    let mut samples: Vec<f32> = Vec::new();
-    for part in parts.iter() {
-        let Some(audio) = part else {
-            return LineOutcome::Failed {
-                error: "A part of this line did not render".into(),
-            };
-        };
-        samples.extend_from_slice(&audio.samples);
-    }
-    drop(parts);
-
-    let line = &request.lines[index];
-    let audio = with_pause(Audio { samples }, line.pause_after_ms);
-    let name = audio::line_filename(index, &line.text);
-
-    let path = match audio::resolve_export_path(&request.export_dir, &name) {
-        Ok(p) => p,
-        Err(e) => {
-            return LineOutcome::Failed {
-                error: e.to_string(),
-            };
-        }
-    };
-
-    match audio::write_wav(&path, &audio, request.overwrite) {
-        Ok(()) => LineOutcome::Written {
-            path: path.display().to_string(),
-            cached: state.all_cached.load(Ordering::SeqCst),
-        },
-        Err(e) => LineOutcome::Failed {
-            error: e.to_string(),
-        },
     }
 }
 
