@@ -21,12 +21,16 @@ import {
 export default function Lexicon({
   voice,
   ready,
+  standalone = false,
 }: {
   voice: string;
   ready: boolean;
+  /** On its own page: always open, no toggle. */
+  standalone?: boolean;
 }) {
   const [entries, setEntries] = useState<LexEntry[]>([]);
-  const [open, setOpen] = useState(false);
+  const [openState, setOpen] = useState(false);
+  const open = standalone || openState;
   const [word, setWord] = useState("");
   const [respelling, setRespelling] = useState("");
   const [error, setError] = useState<UiError | null>(null);
@@ -83,17 +87,23 @@ export default function Lexicon({
     <section className="section">
       <div className="section-head">
         <h2>Pronunciations</h2>
-        <button
-          className="toggle"
-          onClick={() => setOpen((o) => !o)}
-          aria-expanded={open}
-        >
-          {open
-            ? "Hide"
-            : entries.length > 0
-              ? `Show ${entries.length} saved`
-              : "Add one"}
-        </button>
+        {standalone ? (
+          <span className="section-meta">
+            {entries.length} saved
+          </span>
+        ) : (
+          <button
+            className="toggle"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+          >
+            {open
+              ? "Hide"
+              : entries.length > 0
+                ? `Show ${entries.length} saved`
+                : "Add one"}
+          </button>
+        )}
       </div>
 
       {open && (
