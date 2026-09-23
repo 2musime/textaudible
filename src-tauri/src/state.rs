@@ -44,6 +44,7 @@ pub struct AppState {
     model_paths: Arc<RwLock<Option<(PathBuf, PathBuf)>>>,
     cache: Arc<Mutex<SynthesisCache>>,
     cancel: Arc<RwLock<Option<Cancel>>>,
+    preview_cancel: Arc<RwLock<Option<Cancel>>>,
 }
 
 impl Default for AppState {
@@ -56,6 +57,7 @@ impl Default for AppState {
             model_paths: Arc::default(),
             cache: Arc::new(Mutex::new(SynthesisCache::new(CACHE_ENTRIES))),
             cancel: Arc::default(),
+            preview_cancel: Arc::default(),
         }
     }
 }
@@ -186,6 +188,43 @@ impl AppState {
 
     pub async fn end_render(&self) {
         *self.cancel.write().await = None;
+    }
+
+    /// A new preview replaces any earlier one: cancelling the old token stops
+    /// it between segments, so two previews never queue behind each other.
+    pub async fn begin_preview(&self) -> Cancel {
+        let token = Cancel::default();
+        if let Some(old) = self.preview_cancel.write().await.replace(token.clone()) {
+            old.cancel();
+        }
+        token
+    }
+
+    pub async fn cancel_preview(&self) {
+        if let Some(c) = self.preview_cancel.read().await.as_ref() {
+            c.cancel();
+        }
+    }
+
+    /// Drop every engine and load a fresh one.
+    ///
+    /// The way out when a call timed out: an engine still busy with that call
+    /// holds its session lock until the call returns, and a new engine does not
+    /// share it.
+    pub async fn restart(&self) {
+        if let Some(c) = self.cancel.read().await.as_ref() {
+            c.cancel();
+        }
+        self.pool.write().await.clear();
+        {
+            let mut guard = self.inner.write().await;
+            guard.engine = None;
+            guard.error = None;
+        }
+        let paths = self.model_paths.read().await.clone();
+        if let Some((model, voices)) = paths {
+            self.load(model, voices).await;
+        }
     }
 
     async fn persist_lexicon(&self) -> Result<(), String> {

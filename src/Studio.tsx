@@ -1,14 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import ErrorPanel from "./ErrorPanel";
 import Waveform from "./Waveform";
 import {
+  cancelPreview,
   cancelRender,
   onRenderProgress,
   previewLine,
   renderScript,
+  toUiError,
   wavToUrl,
   type LineOutcome,
   type LineSpec,
+  type UiError,
 } from "./api";
+
+/** With no progress for this long, say the render is still going. */
+const STALL_MS = 60_000;
 
 /**
  * The workspace: write, hear one line, render the lot.
@@ -25,6 +32,7 @@ export default function Studio({
   ready,
   exportDir,
   onChooseFolder,
+  onRestartEngine,
   railExtra,
 }: {
   voices: string[];
@@ -33,6 +41,7 @@ export default function Studio({
   ready: boolean;
   exportDir: string | null;
   onChooseFolder: () => void;
+  onRestartEngine: () => void;
   /** Rendered at the foot of the rail so it shares the column. */
   railExtra?: React.ReactNode;
 }) {
@@ -48,7 +57,13 @@ export default function Studio({
   const [total, setTotal] = useState(0);
   const [outcomes, setOutcomes] = useState<Record<number, LineOutcome>>({});
   const [summary, setSummary] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiError | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const [stalled, setStalled] = useState(false);
+  const lastProgress = useRef(0);
+  // Each preview gets a number; a reply for an older number is ignored, so
+  // Stop takes effect at once even if the engine answers later.
+  const previewId = useRef(0);
 
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [wav, setWav] = useState<number[] | null>(null);
@@ -59,6 +74,8 @@ export default function Studio({
 
   useEffect(() => {
     onRenderProgress((p) => {
+      lastProgress.current = Date.now();
+      setStalled(false);
       if (p.event === "started") {
         setTotal(p.total);
         setDone(0);
@@ -73,6 +90,7 @@ export default function Studio({
         if (p.skipped) bits.push(`${p.skipped} skipped`);
         if (p.cancelled) bits.push("stopped early");
         setSummary(bits.join(", "));
+        setStopping(false);
       }
     }).then((fn) => {
       unlisten.current = fn;
@@ -85,6 +103,17 @@ export default function Studio({
       if (audioUrl) URL.revokeObjectURL(audioUrl);
     };
   }, [audioUrl]);
+
+  useEffect(() => {
+    if (!rendering) {
+      setStalled(false);
+      return;
+    }
+    const id = setInterval(() => {
+      if (Date.now() - lastProgress.current > STALL_MS) setStalled(true);
+    }, 5_000);
+    return () => clearInterval(id);
+  }, [rendering]);
 
   const lines = useMemo(() => script.split("\n"), [script]);
   const spoken = lines.filter((l) => l.trim());
@@ -122,10 +151,12 @@ export default function Studio({
 
   async function doPreview() {
     if (!currentLine.trim() || !ready || busy) return;
+    const id = ++previewId.current;
     setPreviewing(true);
     setError(null);
     try {
       const r = await previewLine(currentLine, voice, speed);
+      if (id !== previewId.current) return;
       if (audioUrl) URL.revokeObjectURL(audioUrl);
       const url = wavToUrl(r.wav);
       setAudioUrl(url);
@@ -135,19 +166,44 @@ export default function Studio({
       );
       setTimeout(() => void audioRef.current?.play().catch(() => {}), 0);
     } catch (e) {
-      setError(String(e));
+      if (id !== previewId.current) return;
+      const err = toUiError(e);
+      if (err.code !== "cancelled") setError(err);
     } finally {
-      setPreviewing(false);
+      if (id === previewId.current) setPreviewing(false);
+    }
+  }
+
+  function stopPreview() {
+    previewId.current++;
+    setPreviewing(false);
+    void cancelPreview().catch(() => {});
+  }
+
+  async function stopRender() {
+    setStopping(true);
+    try {
+      await cancelRender();
+    } catch (e) {
+      setStopping(false);
+      setError(toUiError(e));
     }
   }
 
   async function doRender() {
     if (!exportDir) {
-      setError("Choose a folder to save into first.");
+      setError({
+        code: "no_folder",
+        message: "No folder is chosen to save into.",
+        action: "Choose a folder first.",
+        details: null,
+      });
       return;
     }
     setError(null);
     setSummary(null);
+    setStopping(false);
+    lastProgress.current = Date.now();
     setRendering(true);
     const specs: LineSpec[] = lines.map((text) => ({
       text,
@@ -157,9 +213,10 @@ export default function Studio({
     try {
       await renderScript({ lines: specs, voice, exportDir, overwrite });
     } catch (e) {
-      setError(String(e));
+      setError(toUiError(e));
     } finally {
       setRendering(false);
+      setStopping(false);
     }
   }
 
@@ -240,7 +297,11 @@ export default function Studio({
             <button onClick={doPreview} disabled={Boolean(previewWhy) || busy}>
               {previewing ? "Listening..." : `Hear line ${caretLine + 1}`}
             </button>
-            <kbd>Ctrl + Enter</kbd>
+            {previewing ? (
+              <button onClick={stopPreview}>Stop</button>
+            ) : (
+              <kbd>Ctrl + Enter</kbd>
+            )}
             {previewWhy && <span className="why">{previewWhy}</span>}
           </div>
 
@@ -259,7 +320,9 @@ export default function Studio({
                     : `Make ${spoken.length} audio files`}
             </button>
             {rendering && (
-              <button onClick={() => void cancelRender()}>Stop</button>
+              <button onClick={() => void stopRender()} disabled={stopping}>
+                {stopping ? "Stopping..." : "Stop"}
+              </button>
             )}
             {renderWhy && !rendering && (
               <span className="why">{renderWhy}</span>
@@ -280,8 +343,28 @@ export default function Studio({
             </div>
           )}
 
+          {rendering && stopping && (
+            <p className="message working">
+              Stopping after the part being spoken now. This can take a few
+              seconds.
+            </p>
+          )}
+          {rendering && stalled && !stopping && (
+            <p className="message working">
+              Still working on a long part. You can keep waiting, or press Stop.
+            </p>
+          )}
           {summary && <p className="message done">{summary}</p>}
-          {error && <pre className="message error">{error}</pre>}
+          {error && (
+            <ErrorPanel
+              error={error}
+              onDismiss={() => setError(null)}
+              onRestart={() => {
+                setError(null);
+                onRestartEngine();
+              }}
+            />
+          )}
 
           {Object.keys(outcomes).length > 0 && (
             <ul className="outcomes">

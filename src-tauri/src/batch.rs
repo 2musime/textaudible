@@ -35,7 +35,7 @@
 use crate::audio::{self};
 use crate::cache::{CacheKey, SynthesisCache};
 use crate::engine::{Audio, SAMPLE_RATE, SynthesisEngine, SynthesisRequest};
-use crate::segment;
+use crate::{pipeline, segment};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -314,32 +314,19 @@ async fn render_segment<E: SynthesisEngine + 'static>(
             state.all_cached.store(false, Ordering::SeqCst);
             let req = SynthesisRequest::new(job.text.clone(), &request.voice).with_speed(speed);
 
-            // Synthesis runs in its own task so an upstream panic costs one
-            // segment rather than the worker. kokoro-en 0.1.5 can panic on
-            // phoneme strings past 508 characters; `segment.rs` keeps us inside
-            // that, and this is the net under it. Without the net a panicking
-            // worker stops decrementing `remaining`, and the line it was on
-            // would never complete and never be reported.
-            let owned = Arc::clone(engine);
-            let outcome = tokio::spawn(async move { owned.synthesize(&req).await }).await;
-
-            match outcome {
-                Ok(Ok(a)) => {
+            // Guarded so an upstream panic or a stuck call costs one segment
+            // rather than the worker. Without that a worker stops decrementing
+            // `remaining`, and its line never completes and is never reported.
+            let limit = pipeline::timeout_for(&job.text, speed);
+            match pipeline::synthesize_guarded(engine, req, limit).await {
+                Ok(a) => {
                     if let Ok(mut c) = cache.lock() {
                         c.insert(key, a.clone());
                     }
                     a
                 }
-                Ok(Err(e)) => {
+                Err(e) => {
                     state.fail(e.to_string());
-                    return;
-                }
-                Err(join) => {
-                    state.fail(if join.is_panic() {
-                        "The synthesis engine failed on this text. Try shortening the line.".into()
-                    } else {
-                        format!("Synthesis did not complete: {join}")
-                    });
                     return;
                 }
             }

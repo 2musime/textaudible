@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
+import ErrorPanel from "./ErrorPanel";
 import {
   lexiconList,
   lexiconRemove,
   lexiconSet,
   previewPronunciation,
+  toUiError,
   wavToUrl,
   type LexEntry,
+  type UiError,
 } from "./api";
 
 /**
@@ -26,7 +29,7 @@ export default function Lexicon({
   const [open, setOpen] = useState(false);
   const [word, setWord] = useState("");
   const [respelling, setRespelling] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiError | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -35,7 +38,7 @@ export default function Lexicon({
         setEntries(e);
         if (e.length > 0) setOpen(true);
       })
-      .catch(() => {});
+      .catch((e) => setError(toUiError(e)));
   }, []);
 
   async function onSave() {
@@ -46,7 +49,7 @@ export default function Lexicon({
       setWord("");
       setRespelling("");
     } catch (e) {
-      setError(String(e));
+      setError(toUiError(e));
     } finally {
       setBusy(false);
     }
@@ -62,7 +65,7 @@ export default function Lexicon({
       audio.onended = () => URL.revokeObjectURL(url);
       await audio.play();
     } catch (e) {
-      setError(String(e));
+      setError(toUiError(e));
     } finally {
       setBusy(false);
     }
@@ -72,7 +75,7 @@ export default function Lexicon({
     try {
       setEntries(await lexiconRemove(w));
     } catch (e) {
-      setError(String(e));
+      setError(toUiError(e));
     }
   }
 
@@ -143,7 +146,9 @@ export default function Lexicon({
             )}
           </div>
 
-          {error && <pre className="message error">{error}</pre>}
+          {error && (
+            <ErrorPanel error={error} onDismiss={() => setError(null)} />
+          )}
 
           {entries.length > 0 ? (
             <ul className="entries">
