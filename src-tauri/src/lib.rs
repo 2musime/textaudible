@@ -17,6 +17,7 @@ pub mod pipeline;
 pub mod plan;
 pub mod profile;
 pub mod segment;
+pub mod settings;
 pub mod state;
 
 use state::AppState;
@@ -45,6 +46,11 @@ pub fn run() {
             commands::render_script,
             commands::cancel_render,
             commands::output_audio,
+            commands::settings_get,
+            commands::settings_set,
+            commands::settings_reset,
+            commands::performance_info,
+            commands::reset_measured_speed,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -61,6 +67,7 @@ pub fn run() {
                 tauri::async_runtime::block_on(
                     state.init_performance(dir.join("performance.json")),
                 );
+                tauri::async_runtime::block_on(state.init_settings(dir.join("settings.json")));
             }
 
             tauri::async_runtime::spawn(async move {
