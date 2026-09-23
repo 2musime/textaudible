@@ -379,13 +379,19 @@ impl AppState {
     /// Load the model in the background and publish the outcome.
     pub async fn load(&self, model: PathBuf, voices: PathBuf) {
         *self.model_paths.write().await = Some((model.clone(), voices.clone()));
+        let started = std::time::Instant::now();
         match KokoroEngine::load_with(&model, &voices, self.profile.options).await {
             Ok(engine) => {
+                crate::log::event(
+                    "engine_loaded",
+                    &[("secs", started.elapsed().as_secs_f64())],
+                );
                 let mut guard = self.inner.write().await;
                 guard.engine = Some(Arc::new(engine));
                 guard.error = None;
             }
             Err(e) => {
+                crate::log::event("engine_load_failed", &[]);
                 // Store the typed error's own message: it already tells the user
                 // what failed and what to do (NFR-2.5).
                 let mut guard = self.inner.write().await;

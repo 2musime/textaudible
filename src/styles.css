@@ -699,3 +699,4 @@ kbd {
 .about-mark { height: 64px; width: auto; }
 .about-name { margin: 0 0 4px; font-size: 17px; font-weight: 600; }
 .segmented.four { grid-template-columns: repeat(4, 1fr); }
+.script-head { display: flex; align-items: baseline; gap: 12px; }

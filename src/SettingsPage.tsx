@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import ErrorPanel from "./ErrorPanel";
 import {
+  forgetScript,
   performanceInfo,
   resetMeasuredSpeed,
   settingsReset,
@@ -112,9 +113,26 @@ export default function SettingsPage({
           Settings and pronunciations are kept on this computer only, in:
         </p>
         <code className="path-block">{dataDir ?? "not available"}</code>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={settings.rememberScript}
+            onChange={(e) => {
+              const on = e.target.checked;
+              onSettings({ rememberScript: on });
+              if (!on) void forgetScript().catch(() => {});
+            }}
+          />
+          <span>Remember my script between sessions</span>
+        </label>
         <p className="hint">
-          Your script is not saved unless you save it. Nothing is ever sent
-          anywhere.
+          {settings.rememberScript
+            ? "Your current script is kept in the folder above, and restored when you next open Textaudible. Turning this off deletes that copy."
+            : "Off: your script is not saved unless you save it yourself. Nothing is ever sent anywhere."}
+        </p>
+        <p className="hint">
+          A small log of technical events, never your text, is kept in the
+          logs folder there, for troubleshooting.
         </p>
       </section>
 

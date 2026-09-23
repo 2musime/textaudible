@@ -12,10 +12,12 @@ pub mod error;
 pub mod estimate;
 pub mod guards;
 pub mod lexicon;
+pub mod log;
 pub mod normalize;
 pub mod pipeline;
 pub mod plan;
 pub mod profile;
+pub mod script;
 pub mod segment;
 pub mod settings;
 pub mod state;
@@ -53,6 +55,11 @@ pub fn run() {
             commands::reset_measured_speed,
             commands::about_info,
             commands::diagnostics,
+            commands::read_script,
+            commands::save_script,
+            commands::remember_script,
+            commands::remembered_script,
+            commands::forget_script,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -70,6 +77,16 @@ pub fn run() {
                     state.init_performance(dir.join("performance.json")),
                 );
                 tauri::async_runtime::block_on(state.init_settings(dir.join("settings.json")));
+                log::init(&dir.join("logs"));
+                let p = state.profile();
+                log::event(
+                    "started",
+                    &[
+                        ("engines", p.engines as f64),
+                        ("threads", p.options.intra_threads.unwrap_or(0) as f64),
+                        ("cpus", profile::machine().cpus as f64),
+                    ],
+                );
             }
 
             tauri::async_runtime::spawn(async move {

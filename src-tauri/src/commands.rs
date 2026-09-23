@@ -374,6 +374,22 @@ pub async fn render_script(
     .await;
 
     let synthesized = synthesized.lock().map(|s| *s).unwrap_or(0.0);
+    let wall = started.elapsed().as_secs_f32();
+    crate::log::event(
+        "render_finished",
+        &[
+            ("lines", outcomes.len() as f64),
+            (
+                "failed",
+                outcomes
+                    .iter()
+                    .filter(|o| matches!(o, LineOutcome::Failed { .. }))
+                    .count() as f64,
+            ),
+            ("synthesized_secs", synthesized as f64),
+            ("wall_secs", wall as f64),
+        ],
+    );
     let file = written_file.lock().ok().and_then(|f| f.clone());
     state
         .set_last_output(file.map(std::path::PathBuf::from))
@@ -594,4 +610,64 @@ pub async fn diagnostics(state: State<'_, AppState>) -> Result<String, UiError> 
         format!("Export folder chosen: {}", s.export_dir.is_some()),
     ];
     Ok(lines.join("\n"))
+}
+
+// --- Script files (C5: only where the user asked) ---
+
+#[tauri::command]
+pub async fn read_script(path: String) -> Result<String, UiError> {
+    crate::script::read(std::path::Path::new(&path)).map_err(|e| UiError::new("script_open", &e))
+}
+
+#[tauri::command]
+pub async fn save_script(path: String, text: String) -> Result<(), UiError> {
+    crate::script::write(std::path::Path::new(&path), &text)
+        .map_err(|e| UiError::new("script_save", &e))
+}
+
+fn remembered_path(dir: std::path::PathBuf) -> std::path::PathBuf {
+    dir.join("remembered-script.txt")
+}
+
+/// Keep the script for next launch. Refused unless the user turned
+/// "Remember my script" on, so no call path can store text without consent.
+#[tauri::command]
+pub async fn remember_script(state: State<'_, AppState>, text: String) -> Result<(), UiError> {
+    if !state.settings().await.remember_script {
+        return Err(UiError::new(
+            "not_remembering",
+            "The script is not being remembered.\nTurn on Remember my script in Settings first.",
+        ));
+    }
+    let Some(dir) = state.data_dir().await else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::write(remembered_path(dir), text))
+        .map_err(|e| {
+            UiError::new(
+                "script_save",
+                &format!("The script could not be remembered.\nDetails: {e}"),
+            )
+        })
+}
+
+#[tauri::command]
+pub async fn remembered_script(state: State<'_, AppState>) -> Result<Option<String>, UiError> {
+    if !state.settings().await.remember_script {
+        return Ok(None);
+    }
+    let Some(dir) = state.data_dir().await else {
+        return Ok(None);
+    };
+    Ok(std::fs::read_to_string(remembered_path(dir)).ok())
+}
+
+/// Called when the user turns remembering off: the copy goes at once.
+#[tauri::command]
+pub async fn forget_script(state: State<'_, AppState>) -> Result<(), UiError> {
+    if let Some(dir) = state.data_dir().await {
+        let _ = std::fs::remove_file(remembered_path(dir));
+    }
+    Ok(())
 }

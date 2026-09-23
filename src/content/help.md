@@ -76,6 +76,9 @@ Saved pronunciations apply to every script.
 |---|---|
 | Ctrl + Enter | Hear the line the cursor is on |
 | Ctrl + 1 to Ctrl + 5 | Switch pages: Home, Pronunciations, Settings, Help, About |
+| Ctrl + O | Open a script |
+| Ctrl + S | Save the script |
+| Ctrl + Shift + S | Save the script as a new file |
 
 ## When something goes wrong
 
@@ -104,8 +107,11 @@ Your settings and pronunciation list live in:
 
 `~/.local/share/com.sokrab.textaudible/`
 
-Your script is not saved anywhere. Copy it somewhere safe before you close the
-application. Audio goes only to the folder you choose.
+Your script is not saved unless you save it (**Save** above the editor, or
+Ctrl + S), or turn on **Remember my script between sessions** in Settings.
+Audio goes only to the folder you choose.
+
+Scripts open and save as plain text, `.txt` or `.md`.
 
 ## Checking that it works offline
 
