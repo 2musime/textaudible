@@ -1835,8 +1835,6 @@ dependencies = [
 [[package]]
 name = "kokoro-en"
 version = "0.1.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1445ee0320264221395986e9d5c797883663d13329b6f48053bc21588e3651d1"
 dependencies = [
  "bincode",
  "cc",

@@ -85,10 +85,26 @@ pub struct KokoroEngine {
     voices: Vec<String>,
 }
 
+/// ONNX Runtime threading for one engine. Defaults leave the runtime to choose,
+/// which is every core: right for one engine, contention for several.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct EngineOptions {
+    pub intra_threads: Option<usize>,
+    pub intra_spinning: Option<bool>,
+}
+
 impl KokoroEngine {
     /// Load the model and enumerate voices. Call once at startup and keep
     /// resident (FR-2.2): M0 measured 0.95 s to load and 428 MB resident.
     pub async fn load(model_path: &Path, voices_dir: &Path) -> Result<Self, EngineError> {
+        Self::load_with(model_path, voices_dir, EngineOptions::default()).await
+    }
+
+    pub async fn load_with(
+        model_path: &Path,
+        voices_dir: &Path,
+        options: EngineOptions,
+    ) -> Result<Self, EngineError> {
         // Must precede any engine or G2P work.
         guards::apply_all();
 
@@ -111,12 +127,20 @@ impl KokoroEngine {
         }
 
         // Both parameters share one generic `P`, so they must be the same type.
-        let tts = kokoro_en::KokoroTts::new(model_path.to_path_buf(), voices_dir.to_path_buf())
-            .await
-            .map_err(|e| EngineError::ModelUnreadable {
-                path: model_path.to_path_buf(),
-                source_message: e.to_string(),
-            })?;
+        let session = kokoro_en::SessionOptions {
+            intra_threads: options.intra_threads,
+            intra_spinning: options.intra_spinning,
+        };
+        let tts = kokoro_en::KokoroTts::new_with_options(
+            model_path.to_path_buf(),
+            voices_dir.to_path_buf(),
+            session,
+        )
+        .await
+        .map_err(|e| EngineError::ModelUnreadable {
+            path: model_path.to_path_buf(),
+            source_message: e.to_string(),
+        })?;
 
         Ok(Self { tts, voices })
     }

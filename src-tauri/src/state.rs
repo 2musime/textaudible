@@ -12,14 +12,12 @@ use crate::batch::Cancel;
 use crate::cache::SynthesisCache;
 use crate::commands::EngineStatus;
 use crate::engine::{KokoroEngine, SynthesisEngine};
+use crate::profile::{self, EngineProfile};
 use crate::lexicon::{Entry, Lexicon};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::sync::RwLock;
 
-/// M0 measured the optimum at two engines: 1.37x against one, while four and
-/// eight add nothing and cost 1.8-3.3 GB.
-const POOL_SIZE: usize = 2;
 
 /// Roughly a 200-line script at 3 s per line. Bounded so a long session cannot
 /// grow without limit (NFR-1.8).
@@ -41,6 +39,8 @@ pub struct AppState {
     /// holds idle memory at the measured 603 MB rather than ~1031 MB, which
     /// matters on the 8 GB laptops the product targets.
     pool: Arc<RwLock<Vec<Arc<KokoroEngine>>>>,
+    /// Engines and threads for this machine (profile.rs), fixed at startup.
+    profile: EngineProfile,
     model_paths: Arc<RwLock<Option<(PathBuf, PathBuf)>>>,
     cache: Arc<Mutex<SynthesisCache>>,
     cancel: Arc<RwLock<Option<Cancel>>>,
@@ -54,6 +54,7 @@ impl Default for AppState {
             lexicon: Arc::default(),
             lexicon_path: Arc::default(),
             pool: Arc::default(),
+            profile: profile::detect(),
             model_paths: Arc::default(),
             cache: Arc::new(Mutex::new(SynthesisCache::new(CACHE_ENTRIES))),
             cancel: Arc::default(),
@@ -141,13 +142,13 @@ impl AppState {
         Arc::clone(&self.cache)
     }
 
-    /// Engines for a batch render, growing the pool to [`POOL_SIZE`] on first
-    /// use. Returns whatever is available rather than failing: rendering with
+    /// Engines for a batch render, growing the pool to the profile's size on
+    /// first use. Returns whatever is available rather than failing: rendering with
     /// one engine is slower, not broken.
     pub async fn render_pool(&self) -> Vec<Arc<KokoroEngine>> {
         {
             let pool = self.pool.read().await;
-            if pool.len() >= POOL_SIZE {
+            if pool.len() >= self.profile.engines {
                 return pool.clone();
             }
         }
@@ -160,10 +161,10 @@ impl AppState {
             pool.push(primary);
         }
 
-        if pool.len() < POOL_SIZE {
+        if pool.len() < self.profile.engines {
             let paths = self.model_paths.read().await.clone();
             if let Some((model, voices)) = paths {
-                match KokoroEngine::load(&model, &voices).await {
+                match KokoroEngine::load_with(&model, &voices, self.profile.options).await {
                     Ok(extra) => pool.push(Arc::new(extra)),
                     // One engine still renders; say so in the log rather than
                     // failing the job.
@@ -240,7 +241,7 @@ impl AppState {
     /// Load the model in the background and publish the outcome.
     pub async fn load(&self, model: PathBuf, voices: PathBuf) {
         *self.model_paths.write().await = Some((model.clone(), voices.clone()));
-        match KokoroEngine::load(&model, &voices).await {
+        match KokoroEngine::load_with(&model, &voices, self.profile.options).await {
             Ok(engine) => {
                 let mut guard = self.inner.write().await;
                 guard.engine = Some(Arc::new(engine));

@@ -133,7 +133,9 @@ fi
 # version drops that guard, shipped builds would write user text to stderr, so
 # assert the guard is still there.
 printf '  %-34s' "upstream logs text debug-only"
-kok=$(find "${CARGO_HOME:-$HOME/.cargo}/registry/src" -maxdepth 2 -type d -name 'kokoro-en-*' 2>/dev/null | head -1)
+# The patched copy is what we compile (R-13); fall back to the registry.
+kok=vendor/kokoro-en
+[ -d "$kok" ] || kok=$(find "${CARGO_HOME:-$HOME/.cargo}/registry/src" -maxdepth 2 -type d -name 'kokoro-en-*' 2>/dev/null | head -1)
 if [ -z "$kok" ]; then
     echo "SKIPPED (kokoro-en source not vendored)"
 elif grep -B2 'kokoro g2p | voice=' "$kok/src/synthesizer.rs" 2>/dev/null | grep -q 'cfg(debug_assertions)'; then
@@ -190,6 +192,24 @@ else
     echo "      binary does not carry the current frontend."
     echo "      rebuild with: npm run tauri build"
     fail=1
+fi
+
+# R-13 / R-14: kokoro-en is a verified, patched copy. The patch adds session
+# threading, fixes the 509 phoneme panic, and stops en_ipa.c (derived from
+# GPL-3.0 espeak-ng) being compiled at all.
+run "kokoro-en patched copy"  scripts/fetch-kokoro-en.sh --verify
+
+# R-14: belt and braces on the above. Upstream never linked en_ipa.c, so its
+# symbols have never been in a binary; this keeps it that way.
+printf '  %-34s' "no espeak-derived C in binary"
+if [ ! -f target/release/textaudible-app ]; then
+    echo "SKIPPED (not built)"
+elif [ "$(nm target/release/textaudible-app 2>/dev/null | grep -cE 'TextToPhonemes|TranslateWord|LookupDict2' || true)" != "0" ]; then
+    echo "FAIL"
+    echo "      espeak-derived symbols found in the release binary (C-1, R-14)"
+    fail=1
+else
+    echo "ok"
 fi
 
 # C5: no user text in logs or temp files. Guards against a regression where the

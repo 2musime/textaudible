@@ -73,8 +73,11 @@ async function call<T>(
 }
 
 const QUICK_MS = 15_000;
-/** Above the backend's worst case for a maximum length preview. */
-const PREVIEW_MS = 300_000;
+/**
+ * A net for a lost reply, not a time limit: the backend bounds each segment
+ * itself, and the user can press Stop at any point.
+ */
+const PREVIEW_MS = 600_000;
 
 export function engineStatus(): Promise<EngineStatus> {
   return call<EngineStatus>("engine_status", {}, QUICK_MS);
