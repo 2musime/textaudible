@@ -148,7 +148,7 @@ export interface LineSpec {
 }
 
 export type LineOutcome =
-  | { kind: "written"; path: string; cached: boolean }
+  | { kind: "written"; path: string; cached: boolean; trimmed: boolean }
   | { kind: "skipped"; reason: string }
   | { kind: "failed"; error: string }
   | { kind: "cancelled" };
@@ -162,13 +162,47 @@ export type RenderProgress =
       failed: number;
       skipped: number;
       cancelled: boolean;
+      output_secs: number;
+      limit_reached: boolean;
+      synthesized_secs: number;
     };
+
+/** Where the length limit is expected to stop the speech. */
+export interface Cut {
+  line: number;
+  /** Byte offset in that line, from the backend. */
+  offset: number;
+  words_left: number;
+}
+
+export interface ScriptEstimate {
+  full_secs: number;
+  output_secs: number;
+  line_secs: number[];
+  cut: Cut | null;
+  wait_secs_low: number;
+  wait_secs_high: number;
+}
+
+/** FR-4.13: text work only, cheap enough to run as the user types. */
+export function estimateScript(
+  lines: LineSpec[],
+  voice: string,
+  limitSecs: number | null,
+): Promise<ScriptEstimate> {
+  return call<ScriptEstimate>(
+    "estimate_script",
+    { lines, voice, limitSecs },
+    QUICK_MS,
+  );
+}
 
 export function renderScript(args: {
   lines: LineSpec[];
   voice: string;
   exportDir: string;
   overwrite: boolean;
+  limitSecs: number | null;
 }): Promise<LineOutcome[]> {
   // No watchdog: a render legitimately runs for minutes. Progress events and a
   // stall notice in the UI cover it instead.
@@ -177,6 +211,7 @@ export function renderScript(args: {
     voice: args.voice,
     exportDir: args.exportDir,
     overwrite: args.overwrite,
+    limitSecs: args.limitSecs,
   }).catch((e) => {
     throw toUiError(e);
   });
@@ -191,4 +226,26 @@ export function onRenderProgress(
   handler: (p: RenderProgress) => void,
 ): Promise<() => void> {
   return listen<RenderProgress>("render:progress", (e) => handler(e.payload));
+}
+
+/** "45 s", "4 min 50 s", "12 min". */
+export function formatDuration(secs: number): string {
+  const s = Math.max(0, Math.round(secs));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  if (m >= 10 || r === 0) return `${Math.round(s / 60)} min`;
+  return `${m} min ${r} s`;
+}
+
+/** A range, stated loosely: a precise wrong number is worse than a vague one. */
+export function formatWait(low: number, high: number): string {
+  if (high < 60) {
+    const a = Math.max(1, Math.round(low / 5) * 5);
+    const b = Math.max(a + 5, Math.round(high / 5) * 5);
+    return `about ${a} to ${b} seconds`;
+  }
+  const a = Math.max(1, Math.round(low / 60));
+  const b = Math.max(a + 1, Math.round(high / 60));
+  return `about ${a} to ${b} minutes`;
 }

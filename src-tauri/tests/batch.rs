@@ -34,6 +34,7 @@ fn request(dir: &std::path::Path, lines: Vec<LineSpec>) -> BatchRequest {
         voice: "af_heart".into(),
         export_dir: dir.to_path_buf(),
         overwrite: true,
+        limit_secs: None,
     }
 }
 

@@ -116,7 +116,7 @@ async fn a_pasted_paragraph_is_refused_for_preview() {
         "Most editors leave this setting on its default value, and most never look at it again. "
             .repeat(35);
     assert!(paragraph.len() > 3000);
-    let err = pipeline::check_preview_length(&paragraph, 1.0).expect_err("too long");
+    let err = pipeline::check_preview_length(&paragraph, "af_heart", 1.0).expect_err("too long");
     assert!(matches!(err, EngineError::PreviewTooLong { .. }), "{err:?}");
 }
 
@@ -124,7 +124,7 @@ async fn a_pasted_paragraph_is_refused_for_preview() {
 #[tokio::test]
 async fn an_allowed_long_preview_is_segmented() {
     let text = "Most editors leave this setting on its default value. ".repeat(18);
-    pipeline::check_preview_length(&text, 1.0).expect("under the preview limit");
+    pipeline::check_preview_length(&text, "af_heart", 1.0).expect("under the preview limit");
 
     let engine = Arc::new(Recorder::default());
     pipeline::speak(&engine, &text, "af_heart", 1.0, &Cancel::default(), |_| {
@@ -160,6 +160,7 @@ async fn a_render_survives_a_panicking_engine() {
             voice: "af_heart".into(),
             export_dir: dir.clone(),
             overwrite: true,
+            limit_secs: None,
         },
         vec![Arc::new(FaultEngine(Fault::Panic))],
         Arc::new(Mutex::new(SynthesisCache::new(8))),

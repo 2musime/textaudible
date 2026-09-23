@@ -14,6 +14,7 @@ pub mod guards;
 pub mod lexicon;
 pub mod normalize;
 pub mod pipeline;
+pub mod plan;
 pub mod profile;
 pub mod segment;
 pub mod state;
@@ -40,6 +41,7 @@ pub fn run() {
             commands::lexicon_set,
             commands::lexicon_remove,
             commands::preview_pronunciation,
+            commands::estimate_script,
             commands::render_script,
             commands::cancel_render,
         ])
@@ -49,11 +51,15 @@ pub fn run() {
             // Load off the UI thread so the window paints immediately (C3).
             // The lexicon lives beside the app's other settings, not with the
             // models: it is the user's data, and survives reinstalling weights.
-            if let Ok(dir) = handle.path().app_data_dir()
-                && let Err(e) =
+            if let Ok(dir) = handle.path().app_data_dir() {
+                if let Err(e) =
                     tauri::async_runtime::block_on(state.init_lexicon(dir.join("lexicon.json")))
-            {
-                eprintln!("pronunciation list: {e}");
+                {
+                    eprintln!("pronunciation list: {e}");
+                }
+                tauri::async_runtime::block_on(
+                    state.init_performance(dir.join("performance.json")),
+                );
             }
 
             tauri::async_runtime::spawn(async move {

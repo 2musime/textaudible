@@ -546,3 +546,38 @@ kbd {
 .error-buttons { display: flex; align-items: center; gap: 12px; }
 
 .message.working { color: var(--ink-soft); }
+
+/* --- Length and estimate --- */
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.segmented button {
+  border: 0;
+  border-radius: 0;
+  border-left: 1px solid var(--line-strong);
+  padding: 7px 4px;
+  font-size: 13px;
+}
+.segmented button:first-child { border-left: 0; }
+.segmented button.on {
+  background: var(--accent-wash);
+  color: var(--accent-active);
+  font-weight: 600;
+}
+
+.estimate {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.estimate p { margin: 0; }
+.estimate b { color: var(--ink); font-weight: 600; }
+.estimate-cut { color: var(--ink); }
+.estimate-warn { color: var(--danger); }
