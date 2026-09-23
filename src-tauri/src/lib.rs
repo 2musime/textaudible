@@ -51,6 +51,8 @@ pub fn run() {
             commands::settings_reset,
             commands::performance_info,
             commands::reset_measured_speed,
+            commands::about_info,
+            commands::diagnostics,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

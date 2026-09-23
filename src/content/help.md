@@ -1,0 +1,134 @@
+# Help
+
+Everything here is part of the application, so it works offline like the rest
+of it.
+
+## Getting started
+
+1. **Choose a folder** to save audio into. You only do this once.
+2. **Write or paste your script** on the Home page.
+3. **Choose a length:** 1, 3 or 5 minutes, or Full text.
+4. Put the cursor on a line and press **Ctrl + Enter** to hear it.
+5. Press **Make the audio file**. You can keep working while it runs.
+
+When it finishes, the audio plays right there, and the file is in your folder.
+
+## Length: 1, 3 or 5 minutes
+
+The length is a ceiling, not a target. Textaudible never makes audio longer
+than the length you choose. It stops at the last whole sentence that fits, and
+it stops sooner if your text runs out first.
+
+Before you start, it shows:
+
+- how long the speech will be;
+- how long making it will take on this computer;
+- if the text is too long, where the speech will stop. Press **Show where** to
+  see the exact spot in your script.
+
+As a rough guide, one minute of speech is about 1,000 characters, or 170
+words. Five minutes is about 850 words.
+
+**Full text** speaks the whole script, up to 30 minutes. For anything longer,
+choose a length or split the script into parts.
+
+## How long will it take?
+
+Making audio takes less time than listening to it. On a typical 4-core laptop,
+five minutes of speech takes about one and a half to three minutes to make.
+Other programs running at the same time, such as a browser with many tabs,
+make it slower.
+
+The estimate learns from your computer. After your first few renders it uses
+the speed your machine actually achieved.
+
+## One file or a file per line
+
+Next to **Saving to** on Home, or in **Settings**:
+
+- **One file** joins the whole script, with the gaps you set, into a single
+  audio file. This is the usual choice.
+- **A file per line** saves each line separately, numbered in order. Useful
+  when you edit each line as its own clip.
+
+Files are WAV, 24 kHz mono, which every audio and video editor opens.
+
+## Speed and gaps
+
+**Speed** makes the voice faster or slower. Faster speech fits more text into
+the same length.
+
+**Gap after each line** adds a pause at the end of every line. Gaps count
+toward the length limit.
+
+## Pronunciations
+
+If the voice says a name or brand wrongly, teach it on the **Pronunciations**
+page. Spell the word the way it sounds, using real words: *Shopify* becomes
+*Shop if eye*. Press **Listen** to check before you save. Made-up spellings are
+often read letter by letter, so listen first.
+
+Saved pronunciations apply to every script.
+
+## Keyboard shortcuts
+
+| Keys | Action |
+|---|---|
+| Ctrl + Enter | Hear the line the cursor is on |
+| Ctrl + 1 to Ctrl + 5 | Switch pages: Home, Pronunciations, Settings, Help, About |
+
+## When something goes wrong
+
+**"Too long to preview".** Preview is for single lines. Use **Make the audio
+file** for longer text: it shows progress and can be stopped.
+
+**It is taking a long time.** Look at the time left under the progress bar.
+Closing other programs helps more than anything else. You can press **Stop**
+at any time; with One file, what was made so far is kept.
+
+**"The voice engine did not answer".** Press **Restart voice engine**. Your
+script is not lost.
+
+**The window does not appear.** Textaudible needs your system's WebKit
+library. Install it and try again:
+
+- Fedora: `sudo dnf install webkit2gtk4.1`
+- Ubuntu: `sudo apt install libwebkit2gtk-4.1-0`
+
+**A file already exists.** Textaudible will not replace a file unless you tick
+**Replace files that are already there**.
+
+## Where things are kept
+
+Your settings and pronunciation list live in:
+
+`~/.local/share/com.sokrab.textaudible/`
+
+Your script is not saved anywhere. Copy it somewhere safe before you close the
+application. Audio goes only to the folder you choose.
+
+## Checking that it works offline
+
+Textaudible has no network access. You can check this yourself. Close it, then
+start it with the network taken away:
+
+`unshare -rn --map-user=$(id -u) textaudible-app`
+
+It should work exactly as usual.
+
+## Updating and uninstalling
+
+Textaudible never updates itself. To update, install the new version over the
+old one; your settings stay.
+
+To uninstall:
+
+- Fedora: `sudo dnf remove textaudible`
+- Ubuntu: `sudo apt remove textaudible`
+
+To remove your settings and pronunciations too, delete the folder shown under
+**Where things are kept**.
+
+## Support
+
+Visit https://sokrab.com

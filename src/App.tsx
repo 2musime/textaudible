@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import icon from "./assets/icon-128.png";
+import AboutPage from "./AboutPage";
 import FirstRun from "./FirstRun";
+import HelpPage from "./HelpPage";
 import { LEGAL_VERSION } from "./legal";
 import Lexicon from "./Lexicon";
 import SettingsPage from "./SettingsPage";
@@ -37,12 +39,14 @@ function legacyChoices(): Partial<Settings> {
   return patch;
 }
 
-type Page = "home" | "pronunciations" | "settings";
+type Page = "home" | "pronunciations" | "settings" | "help" | "about";
 
 const PAGES: Tab<Page>[] = [
   { key: "home", label: "Home" },
   { key: "pronunciations", label: "Pronunciations" },
   { key: "settings", label: "Settings" },
+  { key: "help", label: "Help" },
+  { key: "about", label: "About" },
 ];
 
 export default function App() {
@@ -244,6 +248,26 @@ export default function App() {
             active={page === "settings"}
           />
         )}
+      </section>
+
+      <section
+        id="page-help"
+        role="tabpanel"
+        aria-labelledby="tab-help"
+        hidden={page !== "help"}
+        className="page page-narrow"
+      >
+        <HelpPage />
+      </section>
+
+      <section
+        id="page-about"
+        role="tabpanel"
+        aria-labelledby="tab-about"
+        hidden={page !== "about"}
+        className="page page-narrow"
+      >
+        <AboutPage accepted={settings?.accepted ?? null} />
       </section>
     </main>
   );
