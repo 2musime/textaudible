@@ -163,9 +163,10 @@ fi
 
 # House style: no em dashes in anything the user reads.
 printf '  %-34s' "no em dashes in UI copy"
-if grep -rlq "\xe2\x80\x94" src/ 2>/dev/null; then
+# The legal documents are shown inside the app, so they count as UI copy.
+if grep -rlq "\xe2\x80\x94" src/ LICENSE.md docs/legal/ 2>/dev/null; then
     echo "FAIL"
-    grep -rn "\xe2\x80\x94" src/ 2>/dev/null | head -5 | sed 's/^/      /'
+    grep -rn "\xe2\x80\x94" src/ LICENSE.md docs/legal/ 2>/dev/null | head -5 | sed 's/^/      /'
     fail=1
 else
     echo "ok"

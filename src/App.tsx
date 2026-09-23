@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import icon from "./assets/icon-128.png";
+import FirstRun from "./FirstRun";
+import { LEGAL_VERSION } from "./legal";
 import Lexicon from "./Lexicon";
 import SettingsPage from "./SettingsPage";
 import Studio from "./Studio";
@@ -144,8 +146,19 @@ export default function App() {
 
   const ready = Boolean(engine?.ready);
 
+  const needsAcceptance =
+    settings !== null && settings.accepted?.version !== LEGAL_VERSION;
+
   return (
     <main className="app">
+      {needsAcceptance && (
+        <FirstRun
+          returning={settings.accepted !== null}
+          exportDir={exportDir}
+          onChooseFolder={() => void chooseFolder()}
+          onAccept={(accepted) => updateSettings({ accepted })}
+        />
+      )}
       <header className="header">
         <div className="header-row">
           <div className="brand">

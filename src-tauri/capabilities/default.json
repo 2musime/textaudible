@@ -1,11 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Minimum permissions for the main window. Constraint C1 (zero network) and NFR-3.2, NFR-3.7 are enforced here, by omission: no HTTP permission and no shell permission is granted, so the capability cannot be exercised regardless of what the code attempts. This file is intended to be read by a sceptical user.",
-  "windows": ["main"],
+  "description": "Minimum permissions for the main window. Constraint C1 (zero network) and NFR-3.2, NFR-3.7 are enforced here, by omission: no HTTP permission and no shell permission is granted (window close is allowed, for \"Decline and quit\" on the terms screen), so the capability cannot be exercised regardless of what the code attempts. This file is intended to be read by a sceptical user.",
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
-    "dialog:allow-open"
+    "dialog:allow-open",
+    "core:window:allow-close"
   ]
 }
