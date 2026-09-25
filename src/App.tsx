@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import icon from "./assets/icon-128.png";
 import { invoke } from "@tauri-apps/api/core";
 import AboutPage from "./AboutPage";
+import RecordingsPage from "./RecordingsPage";
 import Footer from "./Footer";
 import WelcomePage from "./WelcomePage";
 import FirstRun from "./FirstRun";
@@ -44,10 +45,18 @@ function legacyChoices(): Partial<Settings> {
 
 /** "welcome" is the start screen: not a tab, reached by opening the app or
  * clicking the logo. */
-type Page = "welcome" | "studio" | "pronunciations" | "settings" | "help" | "about";
+type Page =
+  | "welcome"
+  | "studio"
+  | "recordings"
+  | "pronunciations"
+  | "settings"
+  | "help"
+  | "about";
 
 const PAGES: Tab<Page>[] = [
   { key: "studio", label: "Studio" },
+  { key: "recordings", label: "Recordings" },
   { key: "pronunciations", label: "Pronunciations" },
   { key: "settings", label: "Settings" },
   { key: "help", label: "Help" },
@@ -239,6 +248,16 @@ export default function App() {
           onRestartEngine={() => void restart()}
         />
         )}
+      </section>
+
+      <section
+        id="page-recordings"
+        role="tabpanel"
+        aria-labelledby="tab-recordings"
+        hidden={page !== "recordings"}
+        className="page page-narrow"
+      >
+        <RecordingsPage folder={exportDir} active={page === "recordings"} />
       </section>
 
       <section

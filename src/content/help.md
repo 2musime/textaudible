@@ -60,6 +60,12 @@ Under **Save to** in Studio:
 
 Files are WAV, 24 kHz mono, which every audio and video editor opens.
 
+## Recordings
+
+The **Recordings** page lists the audio files in your save folder, newest
+first, and plays them right there. It shows each file's length, size and date.
+Files are only read when you play them, so a full folder stays quick.
+
 ## Delivery: speed and pauses
 
 Under **Delivery**, press **Adjust** to change these. **Speed** makes the
@@ -84,7 +90,7 @@ Saved pronunciations apply to every script.
 |---|---|
 | <kbd>Ctrl</kbd> + <kbd>Enter</kbd> | Hear the line the cursor is on |
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Enter</kbd> | Make the audio file |
-| <kbd>Ctrl</kbd> + <kbd>1</kbd> to <kbd>5</kbd> | Switch pages: Studio, Pronunciations, Settings, Help, About |
+| <kbd>Ctrl</kbd> + <kbd>1</kbd> to <kbd>6</kbd> | Switch pages: Studio, Recordings, Pronunciations, Settings, Help, About |
 | <kbd>Ctrl</kbd> + <kbd>O</kbd> | Open a script |
 | <kbd>Ctrl</kbd> + <kbd>S</kbd> | Save the script |
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> | Save the script as a new file |

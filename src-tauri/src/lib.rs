@@ -49,6 +49,8 @@ pub fn run() {
             commands::render_script,
             commands::cancel_render,
             commands::output_audio,
+            commands::list_recordings,
+            commands::read_recording,
             commands::settings_get,
             commands::settings_set,
             commands::settings_reset,
