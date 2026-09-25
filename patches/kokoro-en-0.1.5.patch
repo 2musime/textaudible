@@ -1,0 +1,123 @@
+diff -ru a/build.rs b/build.rs
+--- a/build.rs	2006-07-24 03:21:28.000000000 +0200
++++ b/build.rs	2026-09-23 13:38:41.935537864 +0200
+@@ -1,5 +1,5 @@
+-fn main() {
+-    const SRC: &str = "src/transcription/en_ipa.c";
+-    cc::Build::new().file(SRC).compile("es");
+-    println!("cargo:rerun-if-changed={}", SRC);
+-}
++// Textaudible patch: upstream compiled src/transcription/en_ipa.c, which is
++// derived from espeak-ng (GPL-3.0). No Rust code calls into it, so it never
++// reached our binary, but it has no place in the build of a product that must
++// stay permissively licensed (SRS C-1).
++fn main() {}
+diff -ru a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs	2006-07-24 03:21:28.000000000 +0200
++++ b/src/lib.rs	2026-09-23 13:36:55.667059481 +0200
+@@ -285,10 +285,25 @@
+     Ok(())
+ }
+ 
++/// ONNX Runtime threading for one session. Textaudible patch: upstream builds
++/// every session with ONNX Runtime defaults, so several engines in one process
++/// each claim every core and contend.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub struct SessionOptions {
++    /// Threads used inside one inference. `None` keeps the runtime default.
++    pub intra_threads: Option<usize>,
++    /// Whether idle intra-op threads spin rather than sleep. `None` keeps the
++    /// runtime default, which spins.
++    pub intra_spinning: Option<bool>,
++}
++
+ /// Build a session with the configured EP, probe it, and on failure rebuild
+ /// with the bare CPU EP. Returns the working session.
+-fn build_and_probe_session(model_source: ModelSource<'_>) -> Result<Session, KokoroError> {
+-    let mut session = build_session(model_source.clone(), false)?;
++fn build_and_probe_session(
++    model_source: ModelSource<'_>,
++    options: SessionOptions,
++) -> Result<Session, KokoroError> {
++    let mut session = build_session(model_source.clone(), false, options)?;
+     if let Err(err) = probe_session(&mut session) {
+         if !allow_cpu_fallback() {
+             return Err(err);
+@@ -297,7 +312,7 @@
+             "kokoro ort | hardware EP cannot run this model ({}), rebuilding with CPU provider",
+             err
+         );
+-        session = build_session(model_source, true)?;
++        session = build_session(model_source, true, options)?;
+         // Verify the CPU fallback actually works so the caller doesn't get a
+         // broken session in their hands.
+         probe_session(&mut session)?;
+@@ -312,8 +327,20 @@
+     Bytes(&'a [u8]),
+ }
+ 
+-fn build_session(source: ModelSource<'_>, force_cpu: bool) -> Result<Session, KokoroError> {
+-    let builder = Session::builder()?;
++fn build_session(
++    source: ModelSource<'_>,
++    force_cpu: bool,
++    options: SessionOptions,
++) -> Result<Session, KokoroError> {
++    let mut builder = Session::builder()?;
++    if let Some(n) = options.intra_threads {
++        builder = builder.with_intra_threads(n).map_err(ort::Error::<()>::from)?;
++    }
++    if let Some(spin) = options.intra_spinning {
++        builder = builder
++            .with_intra_op_spinning(spin)
++            .map_err(ort::Error::<()>::from)?;
++    }
+     let mut builder = if force_cpu {
+         builder
+     } else {
+@@ -471,8 +498,17 @@
+     /// - A single combined voices file (legacy bincode `HashMap`).
+     /// - A single voice `.bin` file (the file-stem becomes the voice name).
+     pub async fn new<P: AsRef<Path>>(model_path: P, voices_path: P) -> Result<Self, KokoroError> {
++        Self::new_with_options(model_path, voices_path, SessionOptions::default()).await
++    }
++
++    /// [`Self::new`] with explicit ONNX Runtime threading. Textaudible patch.
++    pub async fn new_with_options<P: AsRef<Path>>(
++        model_path: P,
++        voices_path: P,
++        options: SessionOptions,
++    ) -> Result<Self, KokoroError> {
+         let voices = load_voices(voices_path.as_ref()).await?;
+-        let model = build_and_probe_session(ModelSource::Path(model_path.as_ref()))?;
++        let model = build_and_probe_session(ModelSource::Path(model_path.as_ref()), options)?;
+         let is_v11 = session_speed_is_i32(&model);
+         Ok(Self {
+             model: Arc::new(model.into()),
+@@ -490,7 +526,7 @@
+             voice_decode_config(),
+         )?;
+ 
+-        let model = build_and_probe_session(ModelSource::Bytes(model.as_ref()))?;
++        let model = build_and_probe_session(ModelSource::Bytes(model.as_ref()), SessionOptions::default())?;
+         let is_v11 = session_speed_is_i32(&model);
+         Ok(Self {
+             model: Arc::new(model.into()),
+diff -ru a/src/pipeline.rs b/src/pipeline.rs
+--- a/src/pipeline.rs	2006-07-24 03:21:28.000000000 +0200
++++ b/src/pipeline.rs	2026-09-23 13:36:42.482011532 +0200
+@@ -4,8 +4,12 @@
+ //! phoneme strings under **510 characters** before calling the model. We mirror that budget here by
+ //! splitting IPA output at word boundaries (approximation of `en_tokenize` without Misaki tokens).
+ 
+-/// Maximum phoneme-string length (characters) per ONNX call, matching Python Kokoro pipelines.
+-pub const MAX_PHONEME_CHARS: usize = 510;
++/// Maximum phoneme-string length (characters) per ONNX call.
++///
++/// Textaudible patch: 508, not 510. A voice pack holds 510 style rows selected
++/// by `pack[tokens.len() - 1]`, and tokenising adds a leading and trailing
++/// token, so a 509 character chunk indexes row 510 and panics.
++pub const MAX_PHONEME_CHARS: usize = 508;
+ 
+ /// Resolved runtime flags for G2P (normally from environment variables).
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]

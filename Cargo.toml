@@ -1,0 +1,18 @@
+# Root workspace. `src-tauri` joins as a member at Phase 1.
+[workspace]
+resolver = "2"
+members = ["spike", "src-tauri"]
+
+[workspace.package]
+edition = "2024"
+license = "LicenseRef-Proprietary"
+publish = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+
+# kokoro-en with session threading options and the 508 phoneme fix. Fetched,
+# verified and patched by scripts/fetch-kokoro-en.sh into gitignored vendor/.
+[patch.crates-io]
+kokoro-en = { path = "vendor/kokoro-en" }

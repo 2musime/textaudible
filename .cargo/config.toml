@@ -1,0 +1,16 @@
+# Link the CPU-only ONNX Runtime fetched by scripts/fetch-onnxruntime.sh.
+#
+# Without this, ort-sys resolves its own distribution and, because kokoro-en
+# asks for ort's coreml/cuda/directml features outside any cargo feature,
+# lax-feature-matching hands a CUDA/TensorRT build to a product that runs
+# purely on the CPU. See SRS R-12 and scripts/onnxruntime.sha256.
+#
+# ORT_LIB_PATH short-circuits that resolution: ort-sys links what it is given
+# and never consults the table. relative = true resolves against this file's
+# parent directory, so it works from any subdirectory and on any machine.
+#
+# The path names a target because the library is a target's. Cargo applies an
+# [env] value only when the variable is not already set, so a cross build just
+# exports its own ORT_LIB_PATH and this default steps aside.
+[env]
+ORT_LIB_PATH = { value = "vendor/onnxruntime/x86_64-unknown-linux-gnu", relative = true }

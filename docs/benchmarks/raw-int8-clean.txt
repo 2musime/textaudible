@@ -1,0 +1,13 @@
+== M0 benchmark ==
+host ... 12 logical CPUs
+=== int8 (model_quantized.onnx) ===
+model load ............. 1.76s
+RSS before / after load  10 MB / 190 MB
+resident model cost .... 180 MB
+corpus ................. 12 lines, 37.1s audio
+single-stream .......... median 49.74s  RTF 1.342  (runs: 50.11, 49.74, 47.06)
+shared engine (one Arc<Mutex<Session>>):
+    tasks   median s      RTF    speedup
+
+[exited with code 144]
+[stopped by operator after single-stream: int8 ruled out on speed; concurrency sweep not measured]

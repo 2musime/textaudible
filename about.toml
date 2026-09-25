@@ -1,0 +1,35 @@
+# Third-party attribution (SRS NFR-5.3). Generated with:
+#     cargo about generate about.hbs > THIRD_PARTY_LICENSES.md
+#
+# The licence POLICY is enforced by deny.toml, which fails the build on any
+# copyleft or non-commercial dependency. This file only controls how the
+# resulting notices are rendered.
+
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Zlib",
+    "MPL-2.0",
+    "CC0-1.0",
+    "BSL-1.0",
+    "Unlicense",
+    # Reviewed exceptions; rationale recorded in deny.toml.
+    "WTFPL",
+    "CDLA-Permissive-2.0",
+]
+
+targets = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+[textaudible]
+accepted = ["LicenseRef-Proprietary"]
+
+[spike]
+accepted = ["LicenseRef-Proprietary"]

@@ -1,0 +1,23 @@
+# Pinned CPU-only ONNX Runtime builds, one per target.
+#
+# Why this file exists: kokoro-en v0.1.5 declares ort with features
+# ["coreml", "cuda", "directml", "lax-feature-matching"], and not behind any
+# cargo feature, so --no-default-features cannot remove them. Left alone,
+# ort-sys resolves and links a CUDA/TensorRT build of ONNX Runtime into a
+# CPU-only product, and drops NVIDIA provider shared objects into target/.
+# See SRS R-12.
+#
+# Setting ORT_LIB_PATH short-circuits that resolution entirely: ort-sys links
+# whatever is at the path and never consults its distribution table. These are
+# the same pyke builds ort-sys would fetch, with the feature set we actually
+# want, pinned here by hash so the choice is ours and is auditable.
+#
+# Hashes are the upstream values from ort-sys 2.0.0-rc.13
+# build/download/dist.tsv, independently re-verified on download.
+#
+# Note for Windows: there is no CPU-only row upstream. The leanest available is
+# +directml, a Microsoft DirectX component rather than an NVIDIA one. Add it
+# here when Windows packaging unblocks, and record the licence position then.
+#
+# target<TAB>features<TAB>url<TAB>sha256
+x86_64-unknown-linux-gnu	none	https://cdn.pyke.io/0/pyke:ort-rs/ms@1.28.0/x86_64-unknown-linux-gnu.tar.lzma2	e454f710f8a49f53aa5b4ff51e3454ae1835777e431c6c35c5255ce6f205fd68

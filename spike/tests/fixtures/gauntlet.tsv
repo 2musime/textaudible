@@ -1,0 +1,84 @@
+# Creator-vocabulary gauntlet — brief §7 item 7, SRS §5 (Vocabulary level).
+#
+# Held as a fixture, not inline, because it becomes the permanent regression
+# corpus: M2 must show a reduction in failures against the M0 baseline.
+#
+# Columns: term <TAB> category <TAB> note
+#
+# These are the words a creator script actually contains. Mishandling them is
+# experienced as "it sounds robotic" even when synthesis is perfect.
+
+# --- Brands and products: mostly absent from CMUdict ---
+YouTube	brand	compound, both parts known
+TikTok	brand	reduplicated, likely OOV
+Patreon	brand	coined
+Kickstarter	brand	compound
+Shopify	brand	coined, -ify suffix
+Figma	brand	coined
+Notion	brand	real word used as brand
+Substack	brand	compound
+Discord	brand	real word, stress differs from noun
+Spotify	brand	coined
+Adobe	brand	three syllables, commonly mispronounced
+Nvidia	brand	coined
+Squarespace	brand	compound
+Canva	brand	coined
+Wirecutter	brand	compound
+
+# --- Acronyms spoken as words (FR-1.2) ---
+NASA	acronym-word	must not be spelled out
+NATO	acronym-word	must not be spelled out
+RAM	acronym-word	must not be spelled out
+JPEG	acronym-word	jay-peg
+SCUBA	acronym-word	fully lexicalised
+
+# --- Acronyms spelled out (FR-1.2) ---
+API	acronym-spelled	ay-pee-eye
+SEO	acronym-spelled	ess-ee-oh
+CPU	acronym-spelled	see-pee-you
+USB	acronym-spelled	you-ess-bee
+HDMI	acronym-spelled	four letters
+CTA	acronym-spelled	see-tee-ay
+RSS	acronym-spelled	arr-ess-ess
+SaaS	acronym-word	sass, not ess-ay-ay-ess
+GIF	acronym-word	contested, one register only
+FAQ	mixed	either spelled or "fack"
+
+# --- Product model numbers: letter/digit mixes ---
+RTX 4090	model-number	letters then digits
+M2 Max	model-number	letter-digit then word
+A7 IV	model-number	roman numeral
+GoPro Hero 12	model-number	brand plus digit
+iPhone 16 Pro	model-number	lowercase initial
+DJI Mini 4	model-number	initialism plus digit
+
+# --- Personal and place names ---
+Huberman	name	surname, OOV
+Kahneman	name	surname, OOV
+Nietzsche	name	German orthography
+Reykjavik	place	Icelandic
+Worcestershire	place	notorious spelling/sound gap
+Beyonce	name	accent dropped in plain text
+
+# --- Numbers, currency, dates, units (FR-1.1) ---
+$49.99	currency	forty-nine dollars ninety-nine
+1,250	number	thousands separator
+17/09/2026	date	ambiguous DMY/MDY
+3rd	ordinal	third
+5km	unit	five kilometres
+3GB	unit	three gigabytes
+2.5x	multiplier	two point five times
+90%	percent	ninety percent
+
+# --- Web and handle forms (FR-1.3) ---
+textaudible.com	url	must not spell punctuation
+@creatorhandle	handle	"at" plus name
+#shorts	hashtag	"hashtag" plus word
+hello@example.com	email	at and dot
+
+# --- Heteronyms: need sentence context (FR-1.6) ---
+read	heteronym	reed or red
+lead	heteronym	leed or led
+live	heteronym	lyv or liv
+bass	heteronym	base or bass
+record	heteronym	noun or verb stress
