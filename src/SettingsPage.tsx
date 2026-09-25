@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import ErrorPanel from "./ErrorPanel";
+import FolderPicker from "./FolderPicker";
 import {
   forgetScript,
   performanceInfo,
@@ -69,14 +70,7 @@ export default function SettingsPage({
         <div className="section-head">
           <h2>Saving</h2>
         </div>
-        <div className="export">
-          <span className={settings.exportDir ? "path" : "path unset"}>
-            {settings.exportDir ?? "no folder chosen yet"}
-          </span>
-          <button onClick={onChooseFolder}>
-            {settings.exportDir ? "Change" : "Choose"}
-          </button>
-        </div>
+        <FolderPicker path={settings.exportDir} onChoose={onChooseFolder} />
         <div className="segmented two" role="radiogroup" aria-label="Output">
           <button
             role="radio"

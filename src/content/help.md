@@ -7,15 +7,16 @@ of it.
 
 1. **Choose a folder** to save audio into. You only do this once.
 2. **Write or paste your script** on the Home page.
-3. **Choose a length:** 1, 3 or 5 minutes, or Full text.
-4. Put the cursor on a line and press **Ctrl + Enter** to hear it.
+3. **Choose a maximum length:** 1, 3 or 5 minutes, or No limit.
+4. Put the cursor on a line and press <kbd>Ctrl</kbd> + <kbd>Enter</kbd>, or the play
+   button beside its line number, to hear it.
 5. Press **Make the audio file**. You can keep working while it runs.
 
 When it finishes, the audio plays right there, and the file is in your folder.
 
-## Length: 1, 3 or 5 minutes
+## Maximum length: 1, 3 or 5 minutes
 
-The length is a ceiling, not a target. Textaudible never makes audio longer
+The maximum length is a ceiling, not a target. Textaudible never makes audio longer
 than the length you choose. It stops at the last whole sentence that fits, and
 it stops sooner if your text runs out first.
 
@@ -29,7 +30,7 @@ Before you start, it shows:
 As a rough guide, one minute of speech is about 1,000 characters, or 170
 words. Five minutes is about 850 words.
 
-**Full text** speaks the whole script, up to 30 minutes. For anything longer,
+**No limit** speaks the whole script, up to 30 minutes. For anything longer,
 choose a length or split the script into parts.
 
 ## How long will it take?
@@ -46,20 +47,20 @@ the speed your machine actually achieved.
 
 Next to **Saving to** on Home, or in **Settings**:
 
-- **One file** joins the whole script, with the gaps you set, into a single
+- **One file** joins the whole script, with the pauses you set, into a single
   audio file. This is the usual choice.
 - **A file per line** saves each line separately, numbered in order. Useful
   when you edit each line as its own clip.
 
 Files are WAV, 24 kHz mono, which every audio and video editor opens.
 
-## Speed and gaps
+## Speed and pauses
 
 **Speed** makes the voice faster or slower. Faster speech fits more text into
 the same length.
 
-**Gap after each line** adds a pause at the end of every line. Gaps count
-toward the length limit.
+**Pause after each line** adds silence at the end of every line. Pauses count
+toward the maximum length. The voice is never sped up to fit a length.
 
 ## Pronunciations
 
@@ -74,11 +75,11 @@ Saved pronunciations apply to every script.
 
 | Keys | Action |
 |---|---|
-| Ctrl + Enter | Hear the line the cursor is on |
-| Ctrl + 1 to Ctrl + 5 | Switch pages: Home, Pronunciations, Settings, Help, About |
-| Ctrl + O | Open a script |
-| Ctrl + S | Save the script |
-| Ctrl + Shift + S | Save the script as a new file |
+| <kbd>Ctrl</kbd> + <kbd>Enter</kbd> | Hear the line the cursor is on |
+| <kbd>Ctrl</kbd> + <kbd>1</kbd> to <kbd>5</kbd> | Switch pages: Home, Pronunciations, Settings, Help, About |
+| <kbd>Ctrl</kbd> + <kbd>O</kbd> | Open a script |
+| <kbd>Ctrl</kbd> + <kbd>S</kbd> | Save the script |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> | Save the script as a new file |
 
 ## When something goes wrong
 

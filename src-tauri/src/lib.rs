@@ -39,6 +39,7 @@ pub fn run() {
             commands::engine_status,
             commands::preview_line,
             commands::cancel_preview,
+            commands::voice_sample,
             commands::restart_engine,
             commands::lexicon_list,
             commands::lexicon_set,

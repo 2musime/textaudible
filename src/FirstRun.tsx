@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import mark from "./assets/mark-blue.png";
+import FolderPicker from "./FolderPicker";
 import { LEGAL_DOCS, LEGAL_VERSION, type LegalDoc } from "./legal";
 
 /** One legal document, scrollable, as bundled HTML. */
@@ -126,14 +127,7 @@ export default function FirstRun({
               Choose a folder for the audio you make. You can change it later
               in Settings.
             </p>
-            <div className="export">
-              <span className={exportDir ? "path" : "path unset"}>
-                {exportDir ?? "no folder chosen yet"}
-              </span>
-              <button onClick={onChooseFolder}>
-                {exportDir ? "Change" : "Choose"}
-              </button>
-            </div>
+            <FolderPicker path={exportDir} onChoose={onChooseFolder} />
             <div className="actions">
               <button className="primary" onClick={accept}>
                 {exportDir ? "Start" : "Skip for now"}
