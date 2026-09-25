@@ -1,17 +1,15 @@
 /**
- * The status bar: engine state on the left, where to find help and the
- * documents on the right, then version and publisher. Always visible, never
+ * The status bar: engine state on the left, the documents on the right,
+ * then version and publisher. Always visible, never
  * more than one line.
  */
 export default function Footer({
   state,
   version,
-  onHelp,
   onDoc,
 }: {
   state: "ready" | "starting" | "error";
   version: string | null;
-  onHelp: () => void;
   onDoc: (doc: "terms" | "privacy") => void;
 }) {
   const status =
@@ -27,10 +25,7 @@ export default function Footer({
         <span className={`footer-status ${state}`} role="status">
           {status}
         </span>
-        <nav className="footer-links" aria-label="Help and documents">
-          <button className="link" onClick={onHelp}>
-            Help
-          </button>
+        <nav className="footer-links" aria-label="Documents">
           <button className="link" onClick={() => onDoc("terms")}>
             Terms
           </button>

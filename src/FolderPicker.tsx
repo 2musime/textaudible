@@ -9,7 +9,7 @@ export function shortPath(path: string): string {
 
 /**
  * Where audio is saved, compactly: a folder button and the folder's name,
- * with the full path on hover. Used on Home, in Settings and on first run.
+ * with the full path on hover. Used in Studio and on first run.
  */
 export default function FolderPicker({
   path,
