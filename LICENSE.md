@@ -1,7 +1,7 @@
 # Textaudible Terms of Use
 
-**Version 1.0, 23 September 2026**
-**Publisher:** Sokrab Information Technology ("Sokrab", "we", "us")
+**Version 1.0, 23 September 2026**\
+**Publisher:** Sokrab Information Technology ("Sokrab", "we", "us")\
 **Website:** https://sokrab.com
 
 These terms are an agreement between you and Sokrab for the Textaudible

@@ -95,6 +95,11 @@ export function previewLine(
   return call<PreviewResult>("preview_line", { text, voice, speed }, PREVIEW_MS);
 }
 
+/** A short sample of a voice; cached by the backend after the first time. */
+export function voiceSample(voice: string): Promise<PreviewResult> {
+  return call<PreviewResult>("voice_sample", { voice }, PREVIEW_MS);
+}
+
 export function cancelPreview(): Promise<void> {
   return call<void>("cancel_preview", {}, QUICK_MS);
 }

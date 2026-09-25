@@ -2,6 +2,36 @@
 
 All notable changes to Textaudible. Versions follow semantic versioning.
 
+## 1.1.0, unreleased
+
+A clearer, roomier workspace.
+
+### Changed
+
+- The workspace uses the whole window: the editor grows with it, and a
+  1366 x 768 laptop screen shows the script, actions and player at once.
+- One action bar under the editor: Hear on the left, Make the audio file on
+  the right. Progress, time left and Stop appear in place, and Play result
+  once the file is ready. When the button is unavailable, it says why and
+  offers the fix.
+- A real player: play and pause, the waveform as a progress bar you can click
+  to jump, elapsed and total time, and what is loaded.
+- Line numbers beside the script, with a play button on the current line.
+- Voices have friendly names, such as Bella (US), and a Listen button that
+  plays a short sample.
+- "Length" is now "Maximum length", and "Full text" is "No limit". The voice
+  is never sped up to fit, and the app now says so.
+- A compact folder picker on Home, in Settings and on first run.
+- Shortcuts shown as keys: Ctrl + Enter.
+
+### Accessibility
+
+- Secondary text is darker: it met 3.3:1 against white, now at least 4.7:1
+  (WCAG AA asks 4.5:1). A check in the build keeps it that way.
+- Disabled buttons stay readable instead of fading out.
+- Every control shows a visible focus ring, and the player can be moved with
+  the arrow keys.
+
 ## 1.0.0, 23 September 2026
 
 First public release, published by Sokrab Information Technology.

@@ -10,11 +10,12 @@
 
 use crate::batch::Cancel;
 use crate::cache::SynthesisCache;
-use crate::commands::EngineStatus;
+use crate::commands::{EngineStatus, PreviewResult};
 use crate::engine::{KokoroEngine, SynthesisEngine};
 use crate::lexicon::{Entry, Lexicon};
 use crate::profile::{self, EngineProfile};
 use crate::settings::{self, Loaded, Settings};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::sync::RwLock;
@@ -61,6 +62,8 @@ pub struct AppState {
     settings_path: Arc<RwLock<Option<PathBuf>>>,
     /// How loading went, reported once to the UI.
     settings_load: Arc<RwLock<Option<Loaded>>>,
+    /// Voice samples already made, by voice.
+    voice_samples: Arc<Mutex<HashMap<String, PreviewResult>>>,
 }
 
 impl Default for AppState {
@@ -81,6 +84,7 @@ impl Default for AppState {
             settings: Arc::default(),
             settings_path: Arc::default(),
             settings_load: Arc::default(),
+            voice_samples: Arc::default(),
         }
     }
 }
@@ -155,6 +159,18 @@ impl AppState {
     fn invalidate_cache(&self) {
         if let Ok(mut c) = self.cache.lock() {
             c.clear();
+        }
+    }
+
+    // --- Voice samples ---
+
+    pub fn voice_sample(&self, voice: &str) -> Option<PreviewResult> {
+        self.voice_samples.lock().ok()?.get(voice).cloned()
+    }
+
+    pub fn store_voice_sample(&self, voice: &str, sample: PreviewResult) {
+        if let Ok(mut m) = self.voice_samples.lock() {
+            m.insert(voice.to_owned(), sample);
         }
     }
 

@@ -27,7 +27,7 @@ pub struct EngineStatus {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct PreviewResult {
     /// 16-bit PCM WAV, ready for an <audio> element via a blob URL.
     /// Preview is ephemeral and never written to disk (FR-4.2, C5).
@@ -105,6 +105,25 @@ pub async fn preview_line(
     // engine then applies normalisation (FR-1.5).
     let spoken = state.apply_lexicon(&text).await;
     preview(&state, &spoken, &voice, speed).await
+}
+
+/// What every voice sample says: short, ordinary, and with a few sounds that
+/// tell voices apart.
+const VOICE_SAMPLE_TEXT: &str = "Hello. This is how I sound when I read your script aloud.";
+
+/// A short sample of a voice, for choosing one. Made on first request and
+/// kept in memory, so the second listen is instant; never written to disk.
+#[tauri::command]
+pub async fn voice_sample(
+    state: State<'_, AppState>,
+    voice: String,
+) -> Result<PreviewResult, UiError> {
+    if let Some(hit) = state.voice_sample(&voice) {
+        return Ok(hit);
+    }
+    let r = preview(&state, VOICE_SAMPLE_TEXT, &voice, 1.0).await?;
+    state.store_voice_sample(&voice, r.clone());
+    Ok(r)
 }
 
 /// FR-2.7: stop a preview. Takes effect between segments; the UI stops waiting

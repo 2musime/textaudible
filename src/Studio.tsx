@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ask, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import ErrorPanel from "./ErrorPanel";
-import Waveform from "./Waveform";
+import Editor from "./Editor";
+import FolderPicker from "./FolderPicker";
+import Keys from "./Keys";
+import Player, { type PlayerHandle } from "./Player";
+import { PlayIcon, SpeakerIcon, StopIcon } from "./icons";
+import { voiceLabel } from "./voices";
 import {
   cancelPreview,
   cancelRender,
@@ -15,6 +20,7 @@ import {
   rememberedScript,
   rememberScript,
   saveScript,
+  voiceSample,
   renderScript,
   toUiError,
   wavToUrl,
@@ -25,15 +31,15 @@ import {
   type UiError,
 } from "./api";
 
-/** FR-4.12. `null` is the full text. */
-const LIMITS: { label: string; secs: number | null }[] = [
-  { label: "1 min", secs: 60 },
-  { label: "3 min", secs: 180 },
-  { label: "5 min", secs: 300 },
-  { label: "Full text", secs: null },
+/** FR-4.12. `null` means no limit: the whole script is spoken. */
+const LIMITS: { label: string; secs: number | null; hint: string }[] = [
+  { label: "1 min", secs: 60, hint: "Speech stops at the last whole sentence within 1 minute" },
+  { label: "3 min", secs: 180, hint: "Speech stops at the last whole sentence within 3 minutes" },
+  { label: "5 min", secs: 300, hint: "Speech stops at the last whole sentence within 5 minutes" },
+  { label: "No limit", secs: null, hint: "Speaks the whole script, up to 30 minutes" },
 ];
 
-/** Full text past this gets a gentle warning; past the cap it is refused. */
+/** No limit past this gets a gentle warning; past the cap it is refused. */
 const LONG_SECS = 10 * 60;
 const MAX_SECS = 30 * 60;
 
@@ -123,9 +129,13 @@ export default function Studio({
 
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [wav, setWav] = useState<number[] | Uint8Array | null>(null);
-  const [playing, setPlaying] = useState(false);
-  const [timing, setTiming] = useState<string | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [playerLabel, setPlayerLabel] = useState<string | null>(null);
+  const [playerDetail, setPlayerDetail] = useState<string | null>(null);
+  // Previews play at once; a finished file waits for "Play result".
+  const [autoPlay, setAutoPlay] = useState(true);
+  const [resultReady, setResultReady] = useState(false);
+  const [sampling, setSampling] = useState(false);
+  const player = useRef<PlayerHandle | null>(null);
   const unlisten = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -318,22 +328,24 @@ export default function Studio({
 
   const busy = previewing || rendering;
 
-  async function doPreview() {
-    if (!currentLine.trim() || !ready || busy) return;
+  async function doPreview(lineIndex = caretLine) {
+    const text = lines[lineIndex] ?? "";
+    if (!text.trim() || !ready || busy) return;
     const id = ++previewId.current;
     setPreviewing(true);
     setError(null);
     try {
-      const r = await previewLine(currentLine, voice, speed);
+      const r = await previewLine(text, voice, speed);
       if (id !== previewId.current) return;
       if (audioUrl) URL.revokeObjectURL(audioUrl);
-      const url = wavToUrl(r.wav);
-      setAudioUrl(url);
+      setAutoPlay(true);
+      setAudioUrl(wavToUrl(r.wav));
       setWav(r.wav);
-      setTiming(
-        `${r.duration_secs.toFixed(1)}s of audio, made in ${r.elapsed_secs.toFixed(1)}s`,
+      setResultReady(false);
+      setPlayerLabel(`Line ${lineIndex + 1} preview`);
+      setPlayerDetail(
+        `${formatDuration(r.duration_secs)} of speech, made in ${formatDuration(r.elapsed_secs)}`,
       );
-      setTimeout(() => void audioRef.current?.play().catch(() => {}), 0);
     } catch (e) {
       if (id !== previewId.current) return;
       const err = toUiError(e);
@@ -347,15 +359,34 @@ export default function Studio({
   async function loadResult(file: string, secs: number) {
     try {
       const bytes = await outputAudio();
+      setAutoPlay(false);
       setAudioUrl((old) => {
         if (old) URL.revokeObjectURL(old);
         return wavToUrl(bytes);
       });
       setWav(bytes);
       const name = file.split(/[\\/]/).pop() ?? file;
-      setTiming(`${formatDuration(secs)}, saved as ${name}`);
+      setPlayerLabel(`Result: ${name}`);
+      setPlayerDetail(`${formatDuration(secs)} of speech, saved in your folder`);
+      setResultReady(true);
     } catch (e) {
       setError(toUiError(e));
+    }
+  }
+
+  async function listenToVoice() {
+    if (!ready || sampling) return;
+    setSampling(true);
+    try {
+      const r = await voiceSample(voice);
+      const url = wavToUrl(r.wav);
+      const a = new Audio(url);
+      a.onended = () => URL.revokeObjectURL(url);
+      await a.play();
+    } catch (e) {
+      setError(toUiError(e));
+    } finally {
+      setSampling(false);
     }
   }
 
@@ -428,13 +459,13 @@ export default function Studio({
       ? "put the cursor on a line with words in it"
       : null;
   const renderWhy = !ready
-    ? "waiting for the voice engine"
+    ? "Waiting for the voice engine"
     : spoken.length === 0
-      ? "write a line first"
+      ? "Write or open a script first"
       : !exportDir
-        ? "choose a folder to save into"
+        ? "No folder to save into yet."
         : tooLong
-          ? "longer than 30 minutes: choose a length limit"
+          ? "Longer than 30 minutes: choose a maximum length"
           : null;
 
   const pct =
@@ -450,228 +481,218 @@ export default function Studio({
       ? (elapsed * (work.total - work.done)) / work.done
       : null;
 
+  const words = spoken.reduce((n, l) => n + l.split(/\s+/).filter(Boolean).length, 0);
+  const renderLabel =
+    singleFile || spoken.length <= 1
+      ? "Make the audio file"
+      : `Make ${spoken.length} audio files`;
+
   return (
     <div className="workspace">
       <div className="main">
-        <section className="section">
-          <div className="section-head">
-            <div className="script-head">
-              <h2>Script</h2>
-              {fileName && (
-                <span className="section-meta">
-                  {fileName}
-                  {dirty ? ", not saved" : ""}
-                </span>
-              )}
-              <button className="link" onClick={() => void openScript()} disabled={rendering} title="Ctrl + O">
-                Open
-              </button>
-              <button className="link" onClick={() => void saveCurrent()} disabled={!script.trim()} title="Ctrl + S">
-                Save
-              </button>
-            </div>
-            <span className="section-meta">
-              {spoken.length === 0
-                ? "no lines yet"
-                : `${spoken.length} line${spoken.length === 1 ? "" : "s"}${estimate ? `, ${formatDuration(estimate.full_secs)} of speech` : ""}`}
+        <div className="script-head">
+          <h2>Script</h2>
+          {fileName && (
+            <span className="file-name" title={file ?? undefined}>
+              {fileName}
+              {dirty ? ", not saved" : ""}
             </span>
-          </div>
-
-          <textarea
-            ref={editorRef}
-            className="script"
-            value={script}
-            onChange={(e) => {
-              setScript(e.target.value);
-              setDirty(true);
-              setCaret(e.target.selectionStart);
-            }}
-            onKeyUp={(e) => setCaret(e.currentTarget.selectionStart)}
-            onClick={(e) => setCaret(e.currentTarget.selectionStart)}
-            onKeyDown={onKeyDown}
-            placeholder={
-              singleFile
-                ? "Write or paste your script.\nNew lines become short pauses when a gap is set."
-                : "One line per row.\nEach line becomes its own audio file."
-            }
-            spellCheck
-            disabled={rendering}
-          />
-
-          {estimate && (
-            <div className="estimate">
-              <p>
-                About <b>{formatDuration(estimate.output_secs)}</b> of speech
-                {limit !== null && !estimate.cut
-                  ? `, the text ends before the ${formatDuration(limit)} limit`
-                  : ""}
-                . Making it takes{" "}
-                {formatWait(estimate.wait_secs_low, estimate.wait_secs_high)}{" "}
-                on this computer.
-              </p>
-              {estimate.cut && (
-                <p className="estimate-cut">
-                  Speech stops near line {estimate.cut.line + 1}.{" "}
-                  {estimate.cut.words_left} word
-                  {estimate.cut.words_left === 1 ? "" : "s"} after that will
-                  not be spoken.{" "}
-                  <button className="link" onClick={showCut}>
-                    Show where
-                  </button>
-                </p>
-              )}
-              {limit === null && estimate.full_secs > LONG_SECS && !tooLong && (
-                <p className="estimate-warn">
-                  This is a long render. A length limit keeps the wait
-                  shorter.
-                </p>
-              )}
-              {tooLong && (
-                <p className="estimate-warn">
-                  This script is longer than one render can make (30
-                  minutes). Choose a length limit, or split it into parts.
-                </p>
-              )}
-            </div>
           )}
+          <span className="spacer" />
+          <button className="link" onClick={() => void openScript()} disabled={rendering} title="Open a script (Ctrl + O)">
+            Open
+          </button>
+          <button className="link" onClick={() => void saveCurrent()} disabled={!script.trim()} title="Save the script (Ctrl + S)">
+            Save
+          </button>
+        </div>
 
-          <div className="stage">
-            <Waveform wav={wav} playing={playing} />
-            {audioUrl ? (
-              <>
-                <audio
-                  ref={audioRef}
-                  controls
-                  src={audioUrl}
-                  onPlay={() => setPlaying(true)}
-                  onPause={() => setPlaying(false)}
-                  onEnded={() => setPlaying(false)}
-                />
-                {timing && <p className="timing">{timing}</p>}
-              </>
-            ) : (
-              <p className="stage-idle">
-                Nothing heard yet. Write a line and press Ctrl + Enter.
-              </p>
-            )}
-          </div>
+        <Editor
+          value={script}
+          onChange={(v, c) => {
+            setScript(v);
+            setDirty(true);
+            setCaret(c);
+          }}
+          onCaret={setCaret}
+          caretLine={caretLine}
+          onPlayLine={(i) => void doPreview(i)}
+          canPlay={ready && !busy}
+          onKeyDown={onKeyDown}
+          placeholder={
+            singleFile
+              ? "Write or paste your script here.\nEach new line can have a short pause after it."
+              : "One line per row.\nEach line becomes its own audio file."
+          }
+          disabled={rendering}
+          textareaRef={editorRef}
+        />
 
-          <div className="actions">
-            <button onClick={doPreview} disabled={Boolean(previewWhy) || busy}>
-              {previewing ? "Listening..." : `Hear line ${caretLine + 1}`}
+        <div className="editor-foot">
+          <span>
+            {spoken.length === 0
+              ? "No lines yet"
+              : `${spoken.length} line${spoken.length === 1 ? "" : "s"}, ${words} word${words === 1 ? "" : "s"}`}
+          </span>
+          {estimate && (
+            <span>
+              About <b>{formatDuration(estimate.output_secs)}</b> of speech
+              {limit !== null && !estimate.cut ? ", within the limit" : ""}. Takes{" "}
+              {formatWait(estimate.wait_secs_low, estimate.wait_secs_high)} to make.
+            </span>
+          )}
+        </div>
+
+        {estimate?.cut && (
+          <p className="notice">
+            Speech stops near line {estimate.cut.line + 1}, at the{" "}
+            {formatDuration(limit ?? 0)} limit. {estimate.cut.words_left} word
+            {estimate.cut.words_left === 1 ? "" : "s"} after that will not be
+            spoken.{" "}
+            <button className="link" onClick={showCut}>
+              Show where
             </button>
+          </p>
+        )}
+        {limit === null && estimate && estimate.full_secs > LONG_SECS && !tooLong && (
+          <p className="notice warn">
+            This is a long render. A maximum length keeps the wait shorter.
+          </p>
+        )}
+        {tooLong && (
+          <p className="notice warn">
+            This script is longer than one render can make (30 minutes).
+            Choose a maximum length, or split it into parts.
+          </p>
+        )}
+
+        <div className="action-bar">
+          <div className="action-left">
             {previewing ? (
-              <button onClick={stopPreview}>Stop</button>
+              <button onClick={stopPreview}>
+                <StopIcon size={14} /> Stop
+              </button>
             ) : (
-              <kbd>Ctrl + Enter</kbd>
-            )}
-            {previewWhy && <span className="why">{previewWhy}</span>}
-          </div>
-
-          <div className="actions">
-            <button
-              className="primary"
-              onClick={doRender}
-              disabled={Boolean(renderWhy) || busy}
-            >
-              {rendering
-                ? "Making audio..."
-                : singleFile || spoken.length === 1
-                  ? "Make the audio file"
-                  : spoken.length === 0
-                    ? "Make audio files"
-                    : `Make ${spoken.length} audio files`}
-            </button>
-            {rendering && (
-              <button onClick={() => void stopRender()} disabled={stopping}>
-                {stopping ? "Stopping..." : "Stop"}
+              <button onClick={() => void doPreview()} disabled={Boolean(previewWhy) || busy}>
+                <PlayIcon size={14} /> Hear line {caretLine + 1}
               </button>
             )}
-            {renderWhy && !rendering && (
-              <span className="why">{renderWhy}</span>
-            )}
+            <Keys keys={["Ctrl", "Enter"]} />
+            {previewing && <span className="status">Making the preview...</span>}
           </div>
 
-          {rendering && total > 0 && (
-            <div className="progress">
-              <div className="bar">
-                <div className="fill" style={{ width: `${pct}%` }} />
-              </div>
-              <div className="progress-meta">
-                <span>
-                  {formatDuration(elapsed)} so far, line {Math.min(done + 1, total)}{" "}
-                  of {total}
+          <div className="action-right">
+            {rendering ? (
+              <div className="working">
+                <div className="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Making audio">
+                  <div className="fill" style={{ width: `${pct}%` }} />
+                </div>
+                <span className="status">
+                  {stopping
+                    ? "Stopping after the current part"
+                    : left === null
+                      ? `${formatDuration(elapsed)} so far`
+                      : left < 5
+                        ? "Almost done"
+                        : `About ${formatDuration(left)} left`}
                 </span>
-                <span>
-                  {left === null
-                    ? "working out the time left"
-                    : left < 5
-                      ? "almost done"
-                      : `about ${formatDuration(left)} left`}
-                </span>
+                <button onClick={() => void stopRender()} disabled={stopping}>
+                  <StopIcon size={14} /> {stopping ? "Stopping" : "Stop"}
+                </button>
               </div>
-            </div>
-          )}
+            ) : (
+              <>
+                {renderWhy && (
+                  <span className="status why">
+                    {renderWhy}
+                    {!exportDir && ready && spoken.length > 0 && (
+                      <>
+                        {" "}
+                        <button className="link" onClick={onChooseFolder}>
+                          Choose folder
+                        </button>
+                      </>
+                    )}
+                  </span>
+                )}
+                {resultReady && !renderWhy && (
+                  <button onClick={() => player.current?.play()}>
+                    <PlayIcon size={14} /> Play result
+                  </button>
+                )}
+                <button
+                  className="primary big"
+                  onClick={doRender}
+                  disabled={Boolean(renderWhy) || busy}
+                >
+                  {renderLabel}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
 
-          {rendering && stopping && (
-            <p className="message working">
-              Stopping after the part being spoken now. This can take a few
-              seconds.
-            </p>
-          )}
-          {rendering && stalled && !stopping && (
-            <p className="message working">
-              Still working on a long part. You can keep waiting, or press Stop.
-            </p>
-          )}
-          {summary && <p className="message done">{summary}</p>}
-          {error && (
-            <ErrorPanel
-              error={error}
-              onDismiss={() => setError(null)}
-              onRestart={() => {
-                setError(null);
-                onRestartEngine();
-              }}
-            />
-          )}
+        {rendering && stalled && !stopping && (
+          <p className="notice">
+            Still working on a long part. You can keep waiting, or press Stop.
+          </p>
+        )}
+        {summary && !rendering && <p className="notice done">{summary}</p>}
+        {error && (
+          <ErrorPanel
+            error={error}
+            onDismiss={() => setError(null)}
+            onRestart={() => {
+              setError(null);
+              onRestartEngine();
+            }}
+          />
+        )}
 
-          {Object.keys(outcomes).length > 0 && (
-            <ul className="outcomes">
-              {lines.map((text, i) => {
-                const o = outcomes[i];
-                if (!o) return null;
-                const state =
-                  o.kind === "written"
-                    ? o.trimmed
-                      ? "saved, cut at the limit"
-                      : o.cached
-                        ? "unchanged"
-                        : "saved"
-                    : o.kind === "failed"
-                      ? o.error.split("\n")[0]
-                      : o.kind === "skipped"
-                        ? o.reason.toLowerCase()
-                        : "stopped";
-                return (
-                  <li key={i} className={`outcome ${o.kind}`}>
-                    <span className="idx">{String(i + 1).padStart(3, "0")}</span>
-                    <span className="text">{text || "blank line"}</span>
-                    <span className="state">{state}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+        <Player
+          ref={player}
+          url={audioUrl}
+          wav={wav}
+          label={playerLabel}
+          detail={playerDetail}
+          autoPlay={autoPlay}
+        />
+
+        {Object.keys(outcomes).length > 0 && (
+          <ul className="outcomes">
+            {lines.map((text, i) => {
+              const o = outcomes[i];
+              if (!o) return null;
+              const state =
+                o.kind === "written"
+                  ? o.trimmed
+                    ? "saved, cut at the limit"
+                    : o.cached
+                      ? "unchanged"
+                      : "saved"
+                  : o.kind === "failed"
+                    ? o.error.split("\n")[0]
+                    : o.kind === "skipped"
+                      ? o.reason.toLowerCase()
+                      : "stopped";
+              return (
+                <li key={i} className={`outcome ${o.kind}`}>
+                  <span className="idx">{String(i + 1).padStart(3, "0")}</span>
+                  <span className="text">{text || "blank line"}</span>
+                  <span className="state">{state}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
 
       <div className="rail">
         <section className="section">
           <div className="section-head">
-            <h2>Length</h2>
+            <h2 id="length-title">Maximum length</h2>
           </div>
-          <div className="segmented" role="radiogroup" aria-label="Length limit">
+          <div className="segmented four" role="radiogroup" aria-labelledby="length-title">
             {LIMITS.map((l) => (
               <button
                 key={l.label}
@@ -680,6 +701,7 @@ export default function Studio({
                 className={limit === l.secs ? "on" : ""}
                 onClick={() => setLimit(l.secs)}
                 disabled={rendering}
+                title={l.hint}
               >
                 {l.label}
               </button>
@@ -687,75 +709,74 @@ export default function Studio({
           </div>
           <p className="hint">
             {limit === null
-              ? "Speaks the whole script."
-              : `Never longer than ${formatDuration(limit)}. Stops at the last whole sentence that fits, or sooner if the text ends.`}
+              ? "Speaks the whole script, up to 30 minutes."
+              : `Speech stops at the last whole sentence that fits in ${formatDuration(limit)}, or sooner if the script ends.`}{" "}
+            The voice is never sped up to fit.
           </p>
         </section>
 
         <section className="section">
           <div className="section-head">
-            <h2>Voice</h2>
+            <h2 id="voice-title">Voice</h2>
+          </div>
+          <div className="voice-row">
+            <select
+              aria-labelledby="voice-title"
+              value={voice}
+              onChange={(e) => onVoiceChange(e.target.value)}
+              disabled={!ready || rendering}
+            >
+              {voices.map((v) => (
+                <option key={v} value={v}>
+                  {voiceLabel(v)}
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={() => void listenToVoice()}
+              disabled={!ready || sampling || rendering}
+              title="Hear a short sample of this voice"
+            >
+              <SpeakerIcon size={15} /> {sampling ? "Loading" : "Listen"}
+            </button>
           </div>
 
-          <div className="controls">
-            <label className="field">
-              <select
-                value={voice}
-                onChange={(e) => onVoiceChange(e.target.value)}
-                disabled={!ready || rendering}
-              >
-                {voices.map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <label className="field">
+            <span className="label">
+              Speed <b>{speed.toFixed(2)}x</b>
+            </span>
+            <input
+              type="range"
+              min={0.5}
+              max={2}
+              step={0.05}
+              value={speed}
+              onChange={(e) => setSpeed(Number(e.target.value))}
+              disabled={rendering}
+            />
+          </label>
 
-            <label className="field">
-              <span className="label">
-                Speed <b>{speed.toFixed(2)}x</b>
-              </span>
-              <input
-                type="range"
-                min={0.5}
-                max={2}
-                step={0.05}
-                value={speed}
-                onChange={(e) => setSpeed(Number(e.target.value))}
-                disabled={rendering}
-              />
-            </label>
-
-            <label className="field">
-              <span className="label">
-                Gap after each line <b>{(pauseMs / 1000).toFixed(2)}s</b>
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={2000}
-                step={50}
-                value={pauseMs}
-                onChange={(e) => setPauseMs(Number(e.target.value))}
-                disabled={rendering}
-              />
-            </label>
-          </div>
+          <label className="field">
+            <span className="label">
+              Pause after each line <b>{(pauseMs / 1000).toFixed(2)}s</b>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={2000}
+              step={50}
+              value={pauseMs}
+              onChange={(e) => setPauseMs(Number(e.target.value))}
+              disabled={rendering}
+            />
+          </label>
         </section>
 
         <section className="section">
           <div className="section-head">
             <h2>Saving to</h2>
           </div>
-          <div className="export">
-            <span className={exportDir ? "path" : "path unset"}>
-              {exportDir ?? "no folder chosen yet"}
-            </span>
-            <button onClick={onChooseFolder} disabled={rendering}>
-              {exportDir ? "Change" : "Choose"}
-            </button>
-          </div>
+          <FolderPicker path={exportDir} onChoose={onChooseFolder} disabled={rendering} />
           <div className="segmented two" role="radiogroup" aria-label="Output">
             <button
               role="radio"
@@ -780,7 +801,6 @@ export default function Studio({
             <p className="hint">Files already there will be replaced.</p>
           )}
         </section>
-
       </div>
     </div>
   );
