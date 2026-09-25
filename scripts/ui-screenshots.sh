@@ -65,14 +65,19 @@ for size in "${SIZES[@]}"; do
         rm -rf "$HOME"; mkdir -p "$data" /tmp/audio
         start; shoot first-run; stop
 
-        # Terms accepted, folder chosen: the workspace.
-        cat > "$data/settings.json" <<JSON
+        # Terms accepted, folder chosen: first the welcome page it opens on,
+        # then the workspace with the welcome page switched off.
+        settings() {
+            cat > "$data/settings.json" <<JSON
 {"schema":1,"speed":1.0,"pauseMs":0,"limitSecs":60,"singleFile":true,
  "exportDir":"/tmp/audio/Podcast/Episodes","overwrite":false,"rememberScript":false,
+ "showWelcome":$1,
  "accepted":{"version":"terms-1.0,privacy-1.0,acceptable-use-1.0","at":1790000000}}
 JSON
+        }
         mkdir -p /tmp/audio/Podcast/Episodes
-        start; shoot home-empty
+        settings true; start; shoot welcome; stop
+        settings false; start; shoot home-empty
         xdotool mousemove $((W / 3)) $((H / 3)) click 1
         first=1
         while IFS= read -r line; do
@@ -82,6 +87,10 @@ JSON
         sleep 3; shoot home-script
         xdotool key ctrl+Home ctrl+Return
         sleep 25; shoot home-preview
+        # Make the file: the generating state, then the saved state.
+        xdotool key ctrl+shift+Return
+        sleep 2; shoot home-rendering
+        sleep 40; shoot home-saved
         for page in 3 4 5; do xdotool key ctrl+$page; sleep 1; shoot "page$page"; done
         stop
     '

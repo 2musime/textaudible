@@ -7,17 +7,23 @@ of it.
 
 1. **Choose a folder** to save audio into. You only do this once.
 2. **Write or paste your script** on the Home page.
-3. **Choose a maximum length:** 1, 3 or 5 minutes, or No limit.
+3. **Choose the length:** the full script, or a sample of 1, 3 or 5 minutes.
 4. Put the cursor on a line and press <kbd>Ctrl</kbd> + <kbd>Enter</kbd>, or the play
    button beside its line number, to hear it.
 5. Press **Make the audio file**. You can keep working while it runs.
 
 When it finishes, the audio plays right there, and the file is in your folder.
 
-## Maximum length: 1, 3 or 5 minutes
+Textaudible opens on a welcome page. Click the Textaudible name at the top left
+to return to it, or untick **Show this page when Textaudible opens** to go
+straight to your script. The bar along the bottom shows whether the voice
+engine is ready, with links to this guide, the terms and the privacy policy.
 
-The maximum length is a ceiling, not a target. Textaudible never makes audio longer
-than the length you choose. It stops at the last whole sentence that fits, and
+## Length: full script or a sample
+
+**Full script** speaks all of it. **Sample** speaks the opening of the script,
+up to 1, 3 or 5 minutes. A sample length is a ceiling, not a target: Textaudible
+never makes audio longer than the length you choose. It stops at the last whole sentence that fits, and
 it stops sooner if your text runs out first.
 
 Before you start, it shows:
@@ -30,7 +36,7 @@ Before you start, it shows:
 As a rough guide, one minute of speech is about 1,000 characters, or 170
 words. Five minutes is about 850 words.
 
-**No limit** speaks the whole script, up to 30 minutes. For anything longer,
+**Full script** is limited to 30 minutes. For anything longer,
 choose a length or split the script into parts.
 
 ## How long will it take?
@@ -45,7 +51,7 @@ the speed your machine actually achieved.
 
 ## One file or a file per line
 
-Next to **Saving to** on Home, or in **Settings**:
+Under **Save to** on Home, or in **Settings**:
 
 - **One file** joins the whole script, with the pauses you set, into a single
   audio file. This is the usual choice.
@@ -54,13 +60,14 @@ Next to **Saving to** on Home, or in **Settings**:
 
 Files are WAV, 24 kHz mono, which every audio and video editor opens.
 
-## Speed and pauses
+## Delivery: speed and pauses
 
-**Speed** makes the voice faster or slower. Faster speech fits more text into
+Under **Delivery**, press **Adjust** to change these. **Speed** makes the
+voice faster or slower. Faster speech fits more text into
 the same length.
 
 **Pause after each line** adds silence at the end of every line. Pauses count
-toward the maximum length. The voice is never sped up to fit a length.
+toward a sample length. The voice is never sped up to fit a length.
 
 ## Pronunciations
 
@@ -76,6 +83,7 @@ Saved pronunciations apply to every script.
 | Keys | Action |
 |---|---|
 | <kbd>Ctrl</kbd> + <kbd>Enter</kbd> | Hear the line the cursor is on |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Enter</kbd> | Make the audio file |
 | <kbd>Ctrl</kbd> + <kbd>1</kbd> to <kbd>5</kbd> | Switch pages: Home, Pronunciations, Settings, Help, About |
 | <kbd>Ctrl</kbd> + <kbd>O</kbd> | Open a script |
 | <kbd>Ctrl</kbd> + <kbd>S</kbd> | Save the script |

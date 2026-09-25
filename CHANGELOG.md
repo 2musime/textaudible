@@ -4,33 +4,45 @@ All notable changes to Textaudible. Versions follow semantic versioning.
 
 ## 1.1.0, unreleased
 
-A clearer, roomier workspace.
+A calmer, clearer app.
+
+### New
+
+- A welcome page when the app opens: what Textaudible does, why it works
+  offline, and three steps to a finished file. It can be switched off, and
+  the logo brings it back.
+- A status bar along the bottom: whether the voice engine is ready, links to
+  Help, the terms and the privacy policy, and the version.
+- Line numbers beside the script, with a play button on the current line.
+- Voices have friendly names with facts, such as "Bella (US)" and "American
+  English, female voice", and a Listen button that plays a sample.
+- The player has volume and mute, and shows time played and time remaining.
+- Ctrl + Shift + Enter makes the audio file.
 
 ### Changed
 
-- The workspace uses the whole window: the editor grows with it, and a
+- Tabs sit in one bar at the top of the window, with the offline badge.
+- The workspace uses the whole window, with fewer boxes and lines; a
   1366 x 768 laptop screen shows the script, actions and player at once.
-- One action bar under the editor: Hear on the left, Make the audio file on
-  the right. Progress, time left and Stop appear in place, and Play result
-  once the file is ready. When the button is unavailable, it says why and
-  offers the fix.
-- A real player: play and pause, the waveform as a progress bar you can click
-  to jump, elapsed and total time, and what is loaded.
-- Line numbers beside the script, with a play button on the current line.
-- Voices have friendly names, such as Bella (US), and a Listen button that
-  plays a short sample.
-- "Length" is now "Maximum length", and "Full text" is "No limit". The voice
-  is never sped up to fit, and the app now says so.
+- The main button shows what is happening: a spinner and percentage while it
+  works, and "Saved" once the file is written.
+- Length is now "Full script", or a "Sample" of 1, 3 or 5 minutes. Nothing is
+  sped up or cut mid-sentence, and the app says so.
+- Speed and pause are folded into one Delivery line, with Adjust to open them.
 - A compact folder picker on Home, in Settings and on first run.
-- Shortcuts shown as keys: Ctrl + Enter.
 
 ### Accessibility
 
-- Secondary text is darker: it met 3.3:1 against white, now at least 4.7:1
-  (WCAG AA asks 4.5:1). A check in the build keeps it that way.
-- Disabled buttons stay readable instead of fading out.
-- Every control shows a visible focus ring, and the player can be moved with
-  the arrow keys.
+- All text meets WCAG AAA contrast (7:1), including secondary text and
+  disabled buttons. Control and editor edges meet 3:1. Both are checked on
+  every build.
+- Every control shows a visible focus ring; the player works from the
+  keyboard.
+
+### Fixed
+
+- Saving as one file reported "3 files written"; it now says "Saved as one
+  file".
 
 ## 1.0.0, 23 September 2026
 

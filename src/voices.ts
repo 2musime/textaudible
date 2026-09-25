@@ -12,3 +12,13 @@ export function voiceLabel(key: string): string {
   const accent = ACCENT[m[1]];
   return accent ? `${name} (${accent})` : name;
 }
+
+const LANGUAGE: Record<string, string> = { a: "American English", b: "British English" };
+const GENDER: Record<string, string> = { f: "female voice", m: "male voice" };
+
+/** Facts only, from the key: accent and voice type. No invented traits. */
+export function voiceMeta(key: string): string {
+  const m = /^([a-z])([fm])_/.exec(key);
+  if (!m) return "";
+  return [LANGUAGE[m[1]], GENDER[m[2]]].filter(Boolean).join(", ");
+}

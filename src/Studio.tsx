@@ -5,8 +5,8 @@ import Editor from "./Editor";
 import FolderPicker from "./FolderPicker";
 import Keys from "./Keys";
 import Player, { type PlayerHandle } from "./Player";
-import { PlayIcon, SpeakerIcon, StopIcon } from "./icons";
-import { voiceLabel } from "./voices";
+import { CheckIcon, PlayIcon, SpeakerIcon, StopIcon } from "./icons";
+import { voiceLabel, voiceMeta } from "./voices";
 import {
   cancelPreview,
   cancelRender,
@@ -31,15 +31,12 @@ import {
   type UiError,
 } from "./api";
 
-/** FR-4.12. `null` means no limit: the whole script is spoken. */
-const LIMITS: { label: string; secs: number | null; hint: string }[] = [
-  { label: "1 min", secs: 60, hint: "Speech stops at the last whole sentence within 1 minute" },
-  { label: "3 min", secs: 180, hint: "Speech stops at the last whole sentence within 3 minutes" },
-  { label: "5 min", secs: 300, hint: "Speech stops at the last whole sentence within 5 minutes" },
-  { label: "No limit", secs: null, hint: "Speaks the whole script, up to 30 minutes" },
-];
-
-/** No limit past this gets a gentle warning; past the cap it is refused. */
+/**
+ * FR-4.12, framed as intent: the full script, or a sample of its opening.
+ * `limitSecs` is still the stored value; `null` is the full script.
+ */
+const SAMPLES = [60, 180, 300];
+/** A full script past this gets a gentle warning; past the cap it is refused. */
 const LONG_SECS = 10 * 60;
 const MAX_SECS = 30 * 60;
 
@@ -77,6 +74,8 @@ export default function Studio({
   onRestartEngine,
   settings,
   onSettings,
+  openRequest,
+  focusRequest,
 }: {
   voices: string[];
   voice: string;
@@ -88,6 +87,9 @@ export default function Studio({
   /** Saved preferences; every change here persists (settings.rs). */
   settings: Settings;
   onSettings: (patch: Partial<Settings>) => void;
+  /** Bumped by the welcome page: open a script, or focus the editor. */
+  openRequest: number;
+  focusRequest: number;
 }) {
   const [script, setScript] = useState("");
   // The file the script came from or was last saved to, and whether it has
@@ -104,6 +106,13 @@ export default function Studio({
   const limit = settings.limitSecs;
   const setLimit = (limitSecs: number | null) => onSettings({ limitSecs });
   const singleFile = settings.singleFile;
+  // Speed and pause stay folded into one line until asked for.
+  const [tuning, setTuning] = useState(false);
+  // Choosing Sample again returns to the last sample length used.
+  const lastSample = useRef(limit ?? 300);
+  useEffect(() => {
+    if (limit !== null) lastSample.current = limit;
+  }, [limit]);
   const setSingleFile = (singleFile: boolean) => onSettings({ singleFile });
   const [estimate, setEstimate] = useState<ScriptEstimate | null>(null);
   const estimateId = useRef(0);
@@ -134,6 +143,9 @@ export default function Studio({
   // Previews play at once; a finished file waits for "Play result".
   const [autoPlay, setAutoPlay] = useState(true);
   const [resultReady, setResultReady] = useState(false);
+  // "Saved" on the main button, until anything that would change the output
+  // changes.
+  const [justSaved, setJustSaved] = useState(false);
   const [sampling, setSampling] = useState(false);
   const player = useRef<PlayerHandle | null>(null);
   const unlisten = useRef<(() => void) | null>(null);
@@ -157,7 +169,13 @@ export default function Studio({
         setOutcomes((o) => ({ ...o, [p.index]: p.outcome }));
       } else {
         const took = (Date.now() - renderStarted.current) / 1000;
-        const bits = [`${p.written} file${p.written === 1 ? "" : "s"} written`];
+        // One-file renders report lines as written into the same file, so
+        // count files, not lines.
+        const bits = [
+          p.file
+            ? "Saved as one file"
+            : `${p.written} file${p.written === 1 ? "" : "s"} written`,
+        ];
         if (p.output_secs > 0)
           bits.push(
             `${formatDuration(p.output_secs)} of speech made in ${formatDuration(took)}`,
@@ -166,6 +184,7 @@ export default function Studio({
         if (p.limit_reached) bits.push("stopped at the length limit");
         if (p.cancelled) bits.push("stopped early");
         setSummary(bits.join(", "));
+        setJustSaved(p.written > 0 && p.failed === 0 && !p.cancelled);
         setStopping(false);
         if (p.file) void loadResult(p.file, p.output_secs);
       }
@@ -312,7 +331,10 @@ export default function Studio({
     function onKey(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (k === "o") {
+      if (k === "enter" && e.shiftKey) {
+        e.preventDefault();
+        if (!renderWhy && !busy) void doRender();
+      } else if (k === "o") {
         e.preventDefault();
         void openScript();
       } else if (k === "s") {
@@ -324,7 +346,20 @@ export default function Studio({
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  useEffect(() => {
+    if (openRequest > 0) void openScript();
+    // Only a new request should open the dialog.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequest]);
+  useEffect(() => {
+    if (focusRequest > 0) setTimeout(() => editorRef.current?.focus(), 0);
+  }, [focusRequest]);
+
   const fileName = file ? (file.split(/[\\/]/).pop() ?? file) : null;
+
+  useEffect(() => {
+    setJustSaved(false);
+  }, [script, voice, speed, pauseMs, limit, singleFile]);
 
   const busy = previewing || rendering;
 
@@ -446,7 +481,8 @@ export default function Studio({
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+    // Shift + Enter is the window-wide "make the file" shortcut below.
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       void doPreview();
     }
@@ -465,7 +501,7 @@ export default function Studio({
       : !exportDir
         ? "No folder to save into yet."
         : tooLong
-          ? "Longer than 30 minutes: choose a maximum length"
+          ? "Longer than 30 minutes: choose Sample, or split the script"
           : null;
 
   const pct =
@@ -556,13 +592,13 @@ export default function Studio({
         )}
         {limit === null && estimate && estimate.full_secs > LONG_SECS && !tooLong && (
           <p className="notice warn">
-            This is a long render. A maximum length keeps the wait shorter.
+            This is a long render. A sample keeps the wait shorter.
           </p>
         )}
         {tooLong && (
           <p className="notice warn">
             This script is longer than one render can make (30 minutes).
-            Choose a maximum length, or split it into parts.
+            Choose Sample, or split it into parts.
           </p>
         )}
 
@@ -583,11 +619,8 @@ export default function Studio({
 
           <div className="action-right">
             {rendering ? (
-              <div className="working">
-                <div className="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Making audio">
-                  <div className="fill" style={{ width: `${pct}%` }} />
-                </div>
-                <span className="status">
+              <>
+                <span className="status" aria-live="polite">
                   {stopping
                     ? "Stopping after the current part"
                     : left === null
@@ -599,7 +632,17 @@ export default function Studio({
                 <button onClick={() => void stopRender()} disabled={stopping}>
                   <StopIcon size={14} /> {stopping ? "Stopping" : "Stop"}
                 </button>
-              </div>
+                <button
+                  className="primary big busy"
+                  aria-disabled="true"
+                  aria-busy="true"
+                  tabIndex={-1}
+                  style={{ ["--pct" as string]: `${pct}%` }}
+                >
+                  <span className="spinner" aria-hidden="true" />
+                  Making audio {pct}%
+                </button>
+              </>
             ) : (
               <>
                 {renderWhy && (
@@ -621,11 +664,22 @@ export default function Studio({
                   </button>
                 )}
                 <button
-                  className="primary big"
+                  className={justSaved ? "primary big done" : "primary big"}
                   onClick={doRender}
                   disabled={Boolean(renderWhy) || busy}
+                  title={
+                    justSaved
+                      ? "Saved. Press to make it again (Ctrl + Shift + Enter)"
+                      : "Ctrl + Shift + Enter"
+                  }
                 >
-                  {renderLabel}
+                  {justSaved ? (
+                    <>
+                      <CheckIcon size={16} /> Saved
+                    </>
+                  ) : (
+                    renderLabel
+                  )}
                 </button>
               </>
             )}
@@ -658,7 +712,15 @@ export default function Studio({
           autoPlay={autoPlay}
         />
 
-        {Object.keys(outcomes).length > 0 && (
+        {/* Line by line only when it tells you something: a file per line,
+            or a line that failed or was left out. */}
+        {Object.keys(outcomes).length > 0 &&
+          (!singleFile ||
+            Object.values(outcomes).some(
+              (o) =>
+                o.kind === "failed" ||
+                (o.kind === "skipped" && o.reason !== "Blank line"),
+            )) && (
           <ul className="outcomes">
             {lines.map((text, i) => {
               const o = outcomes[i];
@@ -690,38 +752,12 @@ export default function Studio({
       <div className="rail">
         <section className="section">
           <div className="section-head">
-            <h2 id="length-title">Maximum length</h2>
-          </div>
-          <div className="segmented four" role="radiogroup" aria-labelledby="length-title">
-            {LIMITS.map((l) => (
-              <button
-                key={l.label}
-                role="radio"
-                aria-checked={limit === l.secs}
-                className={limit === l.secs ? "on" : ""}
-                onClick={() => setLimit(l.secs)}
-                disabled={rendering}
-                title={l.hint}
-              >
-                {l.label}
-              </button>
-            ))}
-          </div>
-          <p className="hint">
-            {limit === null
-              ? "Speaks the whole script, up to 30 minutes."
-              : `Speech stops at the last whole sentence that fits in ${formatDuration(limit)}, or sooner if the script ends.`}{" "}
-            The voice is never sped up to fit.
-          </p>
-        </section>
-
-        <section className="section">
-          <div className="section-head">
             <h2 id="voice-title">Voice</h2>
           </div>
           <div className="voice-row">
             <select
               aria-labelledby="voice-title"
+              aria-describedby="voice-meta"
               value={voice}
               onChange={(e) => onVoiceChange(e.target.value)}
               disabled={!ready || rendering}
@@ -740,41 +776,125 @@ export default function Studio({
               <SpeakerIcon size={15} /> {sampling ? "Loading" : "Listen"}
             </button>
           </div>
-
-          <label className="field">
-            <span className="label">
-              Speed <b>{speed.toFixed(2)}x</b>
-            </span>
-            <input
-              type="range"
-              min={0.5}
-              max={2}
-              step={0.05}
-              value={speed}
-              onChange={(e) => setSpeed(Number(e.target.value))}
-              disabled={rendering}
-            />
-          </label>
-
-          <label className="field">
-            <span className="label">
-              Pause after each line <b>{(pauseMs / 1000).toFixed(2)}s</b>
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={2000}
-              step={50}
-              value={pauseMs}
-              onChange={(e) => setPauseMs(Number(e.target.value))}
-              disabled={rendering}
-            />
-          </label>
+          {voice && (
+            <p className="hint" id="voice-meta">
+              {voiceMeta(voice)}
+            </p>
+          )}
         </section>
 
         <section className="section">
           <div className="section-head">
-            <h2>Saving to</h2>
+            <h2 id="delivery-title">Delivery</h2>
+            <button
+              className="link"
+              aria-expanded={tuning}
+              aria-controls="delivery-controls"
+              onClick={() => setTuning((t) => !t)}
+            >
+              {tuning ? "Done" : "Adjust"}
+            </button>
+          </div>
+          {!tuning && (
+            <p className="summary">
+              Speed <b>{speed.toFixed(2)}x</b>,{" "}
+              {pauseMs === 0 ? (
+                "no pause between lines"
+              ) : (
+                <>
+                  <b>{(pauseMs / 1000).toFixed(2)} s</b> pause after each line
+                </>
+              )}
+            </p>
+          )}
+          {tuning && (
+            <div id="delivery-controls" className="controls">
+              <label className="field">
+                <span className="label">
+                  Speed <b>{speed.toFixed(2)}x</b>
+                </span>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={2}
+                  step={0.05}
+                  value={speed}
+                  onChange={(e) => setSpeed(Number(e.target.value))}
+                  disabled={rendering}
+                />
+              </label>
+              <label className="field">
+                <span className="label">
+                  Pause after each line <b>{(pauseMs / 1000).toFixed(2)} s</b>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={2000}
+                  step={50}
+                  value={pauseMs}
+                  onChange={(e) => setPauseMs(Number(e.target.value))}
+                  disabled={rendering}
+                />
+              </label>
+            </div>
+          )}
+        </section>
+
+        <section className="section">
+          <div className="section-head">
+            <h2 id="length-title">Length</h2>
+          </div>
+          <div className="segmented two" role="radiogroup" aria-labelledby="length-title">
+            <button
+              role="radio"
+              aria-checked={limit === null}
+              className={limit === null ? "on" : ""}
+              onClick={() => setLimit(null)}
+              disabled={rendering}
+              title="Speak the whole script, up to 30 minutes"
+            >
+              Full script
+            </button>
+            <button
+              role="radio"
+              aria-checked={limit !== null}
+              className={limit !== null ? "on" : ""}
+              onClick={() => setLimit(limit ?? lastSample.current)}
+              disabled={rendering}
+              title="Speak only the opening part of the script"
+            >
+              Sample
+            </button>
+          </div>
+          {limit !== null && (
+            <div className="segmented three" role="radiogroup" aria-label="Sample length">
+              {SAMPLES.map((secs) => (
+                <button
+                  key={secs}
+                  role="radio"
+                  aria-checked={limit === secs}
+                  className={limit === secs ? "on" : ""}
+                  onClick={() => setLimit(secs)}
+                  disabled={rendering}
+                  title={`Speech stops at the last whole sentence within ${secs / 60} minute${secs === 60 ? "" : "s"}`}
+                >
+                  {secs / 60} min
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="hint">
+            {limit === null
+              ? "Speaks the whole script, up to 30 minutes."
+              : `Speaks the opening of the script, up to ${formatDuration(limit)}, ending at the last whole sentence that fits.`}{" "}
+            Nothing is sped up or cut mid-sentence.
+          </p>
+        </section>
+
+        <section className="section">
+          <div className="section-head">
+            <h2>Save to</h2>
           </div>
           <FolderPicker path={exportDir} onChoose={onChooseFolder} disabled={rendering} />
           <div className="segmented two" role="radiogroup" aria-label="Output">

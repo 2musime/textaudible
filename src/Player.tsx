@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import Waveform from "./Waveform";
-import { PauseIcon, PlayIcon } from "./icons";
+import { PauseIcon, PlayIcon, VolumeIcon } from "./icons";
 
 export interface PlayerHandle {
   play: () => void;
@@ -35,6 +35,18 @@ const Player = forwardRef<
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(1);
+  const [muted, setMuted] = useState(false);
+  // Elapsed / total, or elapsed / time still to play.
+  const [showRemaining, setShowRemaining] = useState(false);
+
+  // Volume and mute carry over when a new file loads.
+  useEffect(() => {
+    const a = audio.current;
+    if (!a) return;
+    a.volume = volume;
+    a.muted = muted;
+  }, [volume, muted, url]);
 
   useImperativeHandle(handle, () => ({
     play: () => void audio.current?.play().catch(() => {}),
@@ -122,9 +134,20 @@ const Player = forwardRef<
           <span className="player-label">
             {label ?? "Your audio appears here"}
           </span>
-          <span className="player-time">
-            {loaded ? `${clock(time)} / ${clock(duration)}` : ""}
-          </span>
+          {loaded && (
+            <button
+              className="player-time"
+              onClick={() => setShowRemaining((r) => !r)}
+              title={showRemaining ? "Show total length" : "Show time remaining"}
+              aria-label={
+                showRemaining
+                  ? `${clock(time)} played, ${clock(duration - time)} remaining. Show total length`
+                  : `${clock(time)} of ${clock(duration)}. Show time remaining`
+              }
+            >
+              {clock(time)} / {showRemaining ? `-${clock(duration - time)}` : clock(duration)}
+            </button>
+          )}
         </div>
         <div
           className="player-wave"
@@ -143,12 +166,39 @@ const Player = forwardRef<
             onSeek={seek}
           />
         </div>
+        <div className="player-foot">
         <p className="player-detail">
           {detail ??
             (loaded
               ? ""
               : "Put the cursor on a line and press Hear, or make the audio file.")}
         </p>
+        {loaded && (
+          <div className="volume">
+            <button
+              className="icon-button quiet"
+              onClick={() => setMuted((m) => !m)}
+              aria-label={muted ? "Unmute" : "Mute"}
+              aria-pressed={muted}
+              title={muted ? "Unmute" : "Mute"}
+            >
+              <VolumeIcon muted={muted || volume === 0} size={16} />
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={muted ? 0 : volume}
+              onChange={(e) => {
+                setVolume(Number(e.target.value));
+                setMuted(false);
+              }}
+              aria-label="Volume"
+            />
+          </div>
+        )}
+        </div>
       </div>
     </div>
   );

@@ -161,9 +161,9 @@ else
     echo "ok"
 fi
 
-# NFR-2.x / WCAG AA: every text colour meets 4.5:1 on the surfaces it is used
+# WCAG AAA: every text colour meets 7:1 on the surfaces it is used
 # on. Reads the live palette from src/styles.css.
-run "text contrast (WCAG AA)"  node scripts/check-contrast.mjs
+run "text contrast (WCAG AAA)" node scripts/check-contrast.mjs
 
 # House style: no em dashes in anything the user reads.
 printf '  %-34s' "no em dashes in UI copy"
