@@ -23,7 +23,14 @@ const NOTICES: LegalDoc = {
 type DocKey = LegalDoc["key"] | "notices";
 
 /** Versions, credits and the documents that govern the app (NFR-6.5). */
-export default function AboutPage({ accepted }: { accepted: { at: number } | null }) {
+export default function AboutPage({
+  accepted,
+  docRequest,
+}: {
+  accepted: { at: number } | null;
+  /** From the footer's Terms and Privacy links. */
+  docRequest: { doc: "terms" | "privacy"; n: number } | null;
+}) {
   const [info, setInfo] = useState<AboutInfo | null>(null);
   const [reading, setReading] = useState<DocKey>("terms");
   const [copied, setCopied] = useState<string | null>(null);
@@ -31,6 +38,15 @@ export default function AboutPage({ accepted }: { accepted: { at: number } | nul
   useEffect(() => {
     invoke<AboutInfo>("about_info").then(setInfo).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!docRequest) return;
+    setReading(docRequest.doc);
+    setTimeout(
+      () => document.getElementById("about-documents")?.scrollIntoView({ block: "start" }),
+      0,
+    );
+  }, [docRequest]);
 
   async function copyDiagnostics() {
     try {
@@ -84,7 +100,7 @@ export default function AboutPage({ accepted }: { accepted: { at: number } | nul
 
       <section className="section">
         <div className="section-head">
-          <h2>Documents</h2>
+          <h2 id="about-documents">Documents</h2>
           {accepted && (
             <span className="section-meta">
               accepted {new Date(accepted.at * 1000).toLocaleDateString()}

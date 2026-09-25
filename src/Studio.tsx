@@ -74,6 +74,8 @@ export default function Studio({
   onRestartEngine,
   settings,
   onSettings,
+  openRequest,
+  focusRequest,
 }: {
   voices: string[];
   voice: string;
@@ -85,6 +87,9 @@ export default function Studio({
   /** Saved preferences; every change here persists (settings.rs). */
   settings: Settings;
   onSettings: (patch: Partial<Settings>) => void;
+  /** Bumped by the welcome page: open a script, or focus the editor. */
+  openRequest: number;
+  focusRequest: number;
 }) {
   const [script, setScript] = useState("");
   // The file the script came from or was last saved to, and whether it has
@@ -340,6 +345,15 @@ export default function Studio({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+
+  useEffect(() => {
+    if (openRequest > 0) void openScript();
+    // Only a new request should open the dialog.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequest]);
+  useEffect(() => {
+    if (focusRequest > 0) setTimeout(() => editorRef.current?.focus(), 0);
+  }, [focusRequest]);
 
   const fileName = file ? (file.split(/[\\/]/).pop() ?? file) : null;
 

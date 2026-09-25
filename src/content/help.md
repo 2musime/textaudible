@@ -14,6 +14,11 @@ of it.
 
 When it finishes, the audio plays right there, and the file is in your folder.
 
+Textaudible opens on a welcome page. Click the Textaudible name at the top left
+to return to it, or untick **Show this page when Textaudible opens** to go
+straight to your script. The bar along the bottom shows whether the voice
+engine is ready, with links to this guide, the terms and the privacy policy.
+
 ## Length: full script or a sample
 
 **Full script** speaks all of it. **Sample** speaks the opening of the script,

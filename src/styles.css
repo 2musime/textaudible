@@ -626,7 +626,7 @@ kbd {
 .first-run {
   position: fixed;
   inset: 0;
-  z-index: 10;
+  z-index: 50;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -710,7 +710,7 @@ button .icon { vertical-align: -2px; margin-right: 6px; }
 .editor {
   position: relative;
   display: flex;
-  height: clamp(240px, calc(100vh - 450px), 900px);
+  height: clamp(220px, calc(100vh - 486px), 900px);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--bg);
@@ -992,4 +992,121 @@ button.primary .icon { margin-right: 6px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation: none; border-top-color: rgba(255, 255, 255, 0.35); }
+}
+
+/* --- Frame: top bar, page, footer ---
+   The footer is pinned to the bottom of the window; the page scrolls
+   between the two bars. */
+#root { min-height: 100vh; display: flex; flex-direction: column; }
+#root > main.app { flex: 1; width: 100%; }
+
+/* The brand doubles as the way back to the welcome page. */
+button.brand {
+  border: none;
+  background: none;
+  padding: 0;
+  gap: 10px;
+  color: var(--ink);
+  font: inherit;
+}
+button.brand:hover:not(:disabled) { background: none; }
+button.brand:hover h1 { color: var(--accent); }
+
+/* --- Welcome page --- */
+
+.welcome {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 28px 0 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 18px;
+}
+.welcome-mark { height: 84px; width: auto; }
+.welcome-title {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.welcome-lead { margin: 0; max-width: 560px; font-size: 16px; color: var(--ink-soft); }
+.welcome-steps {
+  list-style: none;
+  margin: 10px 0 4px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 28px;
+  text-align: left;
+  width: 100%;
+}
+.welcome-steps li { display: flex; gap: 12px; align-items: flex-start; }
+.welcome-steps h2 { margin: 2px 0 4px; font-size: 15px; font-weight: 600; }
+.welcome-steps p { margin: 0; font-size: 14px; color: var(--ink-soft); }
+.step-num {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--accent-wash);
+  color: var(--accent-active);
+}
+.welcome-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.welcome-why { margin: 4px 0 0; max-width: 560px; font-size: 13px; color: var(--ink-soft); }
+.welcome-foot {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+@media (max-width: 760px) {
+  .welcome-steps { grid-template-columns: 1fr; }
+}
+
+/* --- Footer: one-line status bar --- */
+
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+.footer-inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 32px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.footer-status { display: inline-flex; align-items: center; gap: 7px; }
+.footer-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-faint);
+}
+.footer-status.ready::before { background: var(--ok); }
+.footer-status.error { color: var(--danger); }
+.footer-status.error::before { background: var(--danger); }
+.footer-links { display: flex; gap: 4px; margin-left: auto; }
+.footer-links button.link { font-size: 12px; padding: 2px 6px; }
+.footer-meta { white-space: nowrap; }
+@media (max-width: 900px) {
+  .footer-meta { display: none; }
 }

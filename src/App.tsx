@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import icon from "./assets/icon-128.png";
+import { invoke } from "@tauri-apps/api/core";
 import AboutPage from "./AboutPage";
+import Footer from "./Footer";
+import WelcomePage from "./WelcomePage";
 import FirstRun from "./FirstRun";
 import HelpPage from "./HelpPage";
 import { LEGAL_VERSION } from "./legal";
@@ -39,7 +42,9 @@ function legacyChoices(): Partial<Settings> {
   return patch;
 }
 
-type Page = "home" | "pronunciations" | "settings" | "help" | "about";
+/** "welcome" is the start screen: not a tab, reached by opening the app or
+ * clicking the logo. */
+type Page = "welcome" | "home" | "pronunciations" | "settings" | "help" | "about";
 
 const PAGES: Tab<Page>[] = [
   { key: "home", label: "Home" },
@@ -79,9 +84,11 @@ export default function App() {
         if (view.fresh) {
           const merged = { ...view.settings, ...legacyChoices() };
           setSettings(merged);
+          if (merged.showWelcome) setPage("welcome");
           void settingsSet(merged).then(setSettings).catch(() => {});
         } else {
           setSettings(view.settings);
+          if (view.settings.showWelcome) setPage("welcome");
         }
       })
       .catch((e) => setNotice(toUiError(e).message));
@@ -150,6 +157,18 @@ export default function App() {
 
   const ready = Boolean(engine?.ready);
 
+  // Requests to Studio and About from elsewhere: the welcome page's buttons
+  // and the footer's links. A counter, so the same request can repeat.
+  const [openRequest, setOpenRequest] = useState(0);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const [docRequest, setDocRequest] = useState<{ doc: "terms" | "privacy"; n: number } | null>(null);
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => {
+    invoke<{ appVersion: string }>("about_info")
+      .then((a) => setVersion(a.appVersion))
+      .catch(() => {});
+  }, []);
+
   const needsAcceptance =
     settings !== null && settings.accepted?.version !== LEGAL_VERSION;
 
@@ -159,10 +178,15 @@ export default function App() {
         offline promise. Pinned, so navigation is always one click away. */}
     <header className="topbar">
       <div className="topbar-inner">
-        <div className="brand">
+        <button
+          className="brand"
+          onClick={() => setPage("welcome")}
+          title="Welcome page"
+          aria-label="Textaudible, welcome page"
+        >
           <img className="logo" src={icon} alt="" width={26} height={26} />
           <h1>Textaudible</h1>
-        </div>
+        </button>
         <Tabs tabs={PAGES} active={page} onChange={setPage} />
         <span className="offline" title="Textaudible has no network access">
           Offline, nothing leaves this machine
@@ -170,14 +194,6 @@ export default function App() {
       </div>
     </header>
     <main className="app">
-      {needsAcceptance && (
-        <FirstRun
-          returning={settings.accepted !== null}
-          exportDir={exportDir}
-          onChooseFolder={() => void chooseFolder()}
-          onAccept={(accepted) => updateSettings({ accepted })}
-        />
-      )}
 
       {notice && (
         <div className="banner banner-error">
@@ -211,6 +227,8 @@ export default function App() {
       >
         {settings && (
         <Studio
+          openRequest={openRequest}
+          focusRequest={focusRequest}
           settings={settings}
           onSettings={updateSettings}
           voices={engine?.voices ?? []}
@@ -270,9 +288,49 @@ export default function App() {
         hidden={page !== "about"}
         className="page page-narrow"
       >
-        <AboutPage accepted={settings?.accepted ?? null} />
+        <AboutPage accepted={settings?.accepted ?? null} docRequest={docRequest} />
+      </section>
+      <section
+        id="page-welcome"
+        aria-label="Welcome"
+        hidden={page !== "welcome"}
+        className="page"
+      >
+        {settings && (
+          <WelcomePage
+            onStart={() => {
+              setPage("home");
+              setFocusRequest((n) => n + 1);
+            }}
+            onOpen={() => {
+              setPage("home");
+              setOpenRequest((n) => n + 1);
+            }}
+            onGuide={() => setPage("help")}
+            showOnStart={settings.showWelcome}
+            onShowOnStart={(on) => updateSettings({ showWelcome: on })}
+          />
+        )}
       </section>
     </main>
+    {/* Above both bars: accepting the terms comes before anything else. */}
+    {needsAcceptance && (
+      <FirstRun
+        returning={settings.accepted !== null}
+        exportDir={exportDir}
+        onChooseFolder={() => void chooseFolder()}
+        onAccept={(accepted) => updateSettings({ accepted })}
+      />
+    )}
+    <Footer
+      state={ready ? "ready" : engine?.error ? "error" : "starting"}
+      version={version}
+      onHelp={() => setPage("help")}
+      onDoc={(doc) => {
+        setPage("about");
+        setDocRequest((r) => ({ doc, n: (r?.n ?? 0) + 1 }));
+      }}
+    />
     </>
   );
 }

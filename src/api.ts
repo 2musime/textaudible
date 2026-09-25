@@ -286,6 +286,7 @@ export interface Settings {
   exportDir: string | null;
   overwrite: boolean;
   rememberScript: boolean;
+  showWelcome: boolean;
   accepted: { version: string; at: number } | null;
 }
 
