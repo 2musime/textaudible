@@ -63,3 +63,6 @@ Thumbs.db
 # scripts/onnxruntime.sha256.
 vendor/
 *.a
+
+# --- Release artefacts (scripts/release/build.sh) ---
+/release/
