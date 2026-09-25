@@ -1,9 +1,10 @@
-// WCAG AA contrast for every text colour on every surface it is used on.
+// WCAG AAA contrast for every text colour on every surface it is used on.
 //
 // Reads the colour tokens from src/styles.css itself, so the check follows the
 // palette rather than a copy of it. Each pair below is a real use in the UI;
-// add one when a new text colour or surface appears. AA asks 4.5:1 for body
-// text, which is what almost all of this interface is.
+// add one when a new text colour or surface appears. The bar is WCAG AAA,
+// 7:1, for all text including secondary and disabled (raised from AA 4.5:1
+// in 1.1.0).
 //
 // Usage: node scripts/check-contrast.mjs
 import { readFileSync } from "node:fs";
@@ -30,6 +31,17 @@ const PAIRS = [
   ["danger", "bg", "error text"],
   ["danger", "danger-wash", "warnings and error panels"],
   ["ok", "ok-wash", "done notices"],
+  ["accent-ink", "ok", "saved state of the main button"],
+  ["accent-ink", "accent-active", "main button while generating"],
+];
+
+const MIN = 7;
+
+// WCAG 1.4.11: the edges that show where a control is need 3:1.
+const EDGES = [
+  ["line-strong", "bg", "input, editor and choice borders"],
+  ["line-strong", "surface", "choice borders on panels"],
+  ["accent", "bg", "focus ring, played waveform"],
 ];
 
 function luminance(hex) {
@@ -51,13 +63,20 @@ for (const [fg, bg, where] of PAIRS) {
     continue;
   }
   const r = ratio(tokens[fg], tokens[bg]);
-  if (r < 4.5) {
+  if (r < MIN) {
     console.log(`${r.toFixed(2)}:1  --${fg} on --${bg} (${where})`);
     failed++;
   }
 }
+for (const [fg, bg, where] of EDGES) {
+  const r = ratio(tokens[fg], tokens[bg]);
+  if (r < 3) {
+    console.log(`${r.toFixed(2)}:1  --${fg} on --${bg} (${where}), needs 3:1`);
+    failed++;
+  }
+}
 if (failed) {
-  console.log(`${failed} pair(s) below WCAG AA 4.5:1`);
+  console.log(`${failed} pair(s) below WCAG AAA ${MIN}:1`);
   process.exit(1);
 }
-console.log(`all ${PAIRS.length} pairs meet WCAG AA`);
+console.log(`all ${PAIRS.length} text pairs meet WCAG AAA (${MIN}:1), all ${EDGES.length} edges 3:1`);

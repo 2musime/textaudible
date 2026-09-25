@@ -82,6 +82,10 @@ JSON
         sleep 3; shoot home-script
         xdotool key ctrl+Home ctrl+Return
         sleep 25; shoot home-preview
+        # Make the file: the generating state, then the saved state.
+        xdotool key ctrl+shift+Return
+        sleep 2; shoot home-rendering
+        sleep 40; shoot home-saved
         for page in 3 4 5; do xdotool key ctrl+$page; sleep 1; shoot "page$page"; done
         stop
     '

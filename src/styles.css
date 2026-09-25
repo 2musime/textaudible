@@ -7,23 +7,27 @@
   --surface: #f6f7f9;
   --surface-sunk: #eef0f3;
   --line: #e4e7eb;
-  --line-strong: #c9cfd7;
+  /* Edges of inputs and choices: WCAG 1.4.11 asks 3:1, checked in the gate.
+     Dividers and decoration use --line and are exempt. */
+  --line-strong: #868c97;
   --ink: #14161a;
-  --ink-soft: #5a616d;
-  /* Darkened from #868d99 (3.3:1) to pass WCAG AA on every surface. Checked
-     by scripts/check-contrast.mjs in the gate. */
-  --ink-faint: #646b77;
+  --ink-soft: #40464f;
+  /* Secondary text meets WCAG AAA (7:1) on every surface it sits on; checked
+     by scripts/check-contrast.mjs in the gate. Hierarchy comes from size and
+     weight, not from fading text out. */
+  --ink-faint: #4a505b;
 
-  --accent: #1f6feb;
-  --accent-hover: #1a5fcc;
-  --accent-active: #1750ad;
+  /* Deep enough for white text at 7:1; also the icon's own blue. */
+  --accent: #0a52bd;
+  --accent-hover: #0848a8;
+  --accent-active: #073d90;
   --accent-wash: #eef4fe;
   --accent-ink: #ffffff;
 
-  --danger: #b4232c;
+  --danger: #8f1c24;
   --danger-wash: #fdf4f4;
   --danger-line: #f0cbcd;
-  --ok: #17753f;
+  --ok: #0f5a30;
   --ok-wash: #f2faf5;
   --ok-line: #bfe0cb;
 
@@ -916,3 +920,76 @@ button .icon { vertical-align: -2px; margin-right: 6px; }
 /* The top bar already separates the page; a first divider would double it. */
 .page > .section:first-child,
 .page > div > .section:first-child { border-top: none; padding-top: 4px; }
+
+/* --- Reductionist polish (1.1.0) ---
+   Grouping by space and type, not by boxes: the controls keep their edges,
+   the containers lose theirs. */
+
+.rail .section { border-top: none; padding: 0 0 26px; gap: 10px; }
+.rail .section-head h2,
+.main > .script-head h2 {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.summary { margin: 0; font-size: 14px; color: var(--ink); }
+.summary b { font-family: var(--mono); font-weight: 500; }
+
+/* The editor: one quiet line, no tinted gutter. */
+.editor { border-color: var(--line-strong); }
+.editor:hover { border-color: var(--ink-faint); }
+.gutter { background: none; border-right-color: var(--line); }
+.gutter-row.current { background: none; color: var(--ink); font-weight: 600; }
+
+/* Action bar and player sit on the page, not in cards. */
+.action-bar { border: none; background: none; padding: 0; margin: 16px 0 14px; }
+.player { border: none; padding: 4px 0; background: none; }
+.player.idle { background: none; }
+.player-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.folder-picker { border: none; background: none; padding: 0; }
+
+/* Time: a quiet button that switches total and remaining. */
+button.player-time {
+  border: none;
+  background: none;
+  padding: 0 2px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+button.player-time:hover:not(:disabled) { background: none; color: var(--ink); }
+
+.volume { display: flex; align-items: center; gap: 6px; flex: none; }
+.volume input[type="range"] { width: 96px; }
+.icon-button.quiet { border: none; background: none; width: 28px; height: 28px; color: var(--ink-soft); }
+.icon-button.quiet:hover:not(:disabled) { background: var(--surface); color: var(--ink); }
+
+/* Main button states: idle, generating, saved. */
+button.primary.busy {
+  cursor: progress;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background:
+    linear-gradient(90deg, var(--accent-active) var(--pct, 0%), var(--accent) var(--pct, 0%));
+  border-color: var(--accent-active);
+  color: var(--accent-ink);
+}
+button.primary.done { background: var(--ok); border-color: var(--ok); }
+button.primary.done:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); }
+button.primary .icon { margin-right: 6px; }
+.spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  animation: spin 0.8s linear infinite;
+  flex: none;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; border-top-color: rgba(255, 255, 255, 0.35); }
+}

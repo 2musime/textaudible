@@ -72,3 +72,27 @@ export function SpeakerIcon(p: IconProps) {
     </Svg>
   );
 }
+
+export function CheckIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </Svg>
+  );
+}
+
+export function VolumeIcon({ muted, ...p }: IconProps & { muted: boolean }) {
+  return (
+    <Svg {...p}>
+      <path d="M11 5 6 9H3v6h3l5 4z" />
+      {muted ? (
+        <>
+          <path d="m16 9 5 6" />
+          <path d="m21 9-5 6" />
+        </>
+      ) : (
+        <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+      )}
+    </Svg>
+  );
+}
