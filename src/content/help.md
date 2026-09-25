@@ -6,7 +6,7 @@ of it.
 ## Getting started
 
 1. **Choose a folder** to save audio into. You only do this once.
-2. **Write or paste your script** on the Home page.
+2. **Write or paste your script** in Studio.
 3. **Choose the length:** the full script, or a sample of 1, 3 or 5 minutes.
 4. Put the cursor on a line and press <kbd>Ctrl</kbd> + <kbd>Enter</kbd>, or the play
    button beside its line number, to hear it.
@@ -17,7 +17,7 @@ When it finishes, the audio plays right there, and the file is in your folder.
 Textaudible opens on a welcome page. Click the Textaudible name at the top left
 to return to it, or untick **Show this page when Textaudible opens** to go
 straight to your script. The bar along the bottom shows whether the voice
-engine is ready, with links to this guide, the terms and the privacy policy.
+engine is ready, with links to the terms and the privacy policy.
 
 ## Length: full script or a sample
 
@@ -51,7 +51,7 @@ the speed your machine actually achieved.
 
 ## One file or a file per line
 
-Under **Save to** on Home, or in **Settings**:
+Under **Save to** in Studio:
 
 - **One file** joins the whole script, with the pauses you set, into a single
   audio file. This is the usual choice.
@@ -59,6 +59,12 @@ Under **Save to** on Home, or in **Settings**:
   when you edit each line as its own clip.
 
 Files are WAV, 24 kHz mono, which every audio and video editor opens.
+
+## Recordings
+
+The **Recordings** page lists the audio files in your save folder, newest
+first, and plays them right there. It shows each file's length, size and date.
+Files are only read when you play them, so a full folder stays quick.
 
 ## Delivery: speed and pauses
 
@@ -84,7 +90,7 @@ Saved pronunciations apply to every script.
 |---|---|
 | <kbd>Ctrl</kbd> + <kbd>Enter</kbd> | Hear the line the cursor is on |
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Enter</kbd> | Make the audio file |
-| <kbd>Ctrl</kbd> + <kbd>1</kbd> to <kbd>5</kbd> | Switch pages: Home, Pronunciations, Settings, Help, About |
+| <kbd>Ctrl</kbd> + <kbd>1</kbd> to <kbd>6</kbd> | Switch pages: Studio, Recordings, Pronunciations, Settings, Help, About |
 | <kbd>Ctrl</kbd> + <kbd>O</kbd> | Open a script |
 | <kbd>Ctrl</kbd> + <kbd>S</kbd> | Save the script |
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> | Save the script as a new file |

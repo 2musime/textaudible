@@ -148,6 +148,7 @@ export default function Studio({
   const [justSaved, setJustSaved] = useState(false);
   const [sampling, setSampling] = useState(false);
   const player = useRef<PlayerHandle | null>(null);
+  const lastTook = useRef(0);
   const unlisten = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -183,7 +184,12 @@ export default function Studio({
         if (p.failed) bits.push(`${p.failed} failed`);
         if (p.limit_reached) bits.push("stopped at the length limit");
         if (p.cancelled) bits.push("stopped early");
-        setSummary(bits.join(", "));
+        // A clean one-file save is already said by the button and the
+        // player; the notice is for what needs attention.
+        const worthSaying =
+          !p.file || p.failed > 0 || p.cancelled || p.limit_reached;
+        setSummary(worthSaying ? bits.join(", ") : null);
+        lastTook.current = took;
         setJustSaved(p.written > 0 && p.failed === 0 && !p.cancelled);
         setStopping(false);
         if (p.file) void loadResult(p.file, p.output_secs);
@@ -402,7 +408,9 @@ export default function Studio({
       setWav(bytes);
       const name = file.split(/[\\/]/).pop() ?? file;
       setPlayerLabel(`Result: ${name}`);
-      setPlayerDetail(`${formatDuration(secs)} of speech, saved in your folder`);
+      setPlayerDetail(
+        `${formatDuration(secs)} of speech, made in ${formatDuration(lastTook.current)}, saved in your folder`,
+      );
       setResultReady(true);
     } catch (e) {
       setError(toUiError(e));

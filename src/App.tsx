@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import icon from "./assets/icon-128.png";
 import { invoke } from "@tauri-apps/api/core";
 import AboutPage from "./AboutPage";
+import RecordingsPage from "./RecordingsPage";
 import Footer from "./Footer";
 import WelcomePage from "./WelcomePage";
 import FirstRun from "./FirstRun";
@@ -44,10 +45,18 @@ function legacyChoices(): Partial<Settings> {
 
 /** "welcome" is the start screen: not a tab, reached by opening the app or
  * clicking the logo. */
-type Page = "welcome" | "home" | "pronunciations" | "settings" | "help" | "about";
+type Page =
+  | "welcome"
+  | "studio"
+  | "recordings"
+  | "pronunciations"
+  | "settings"
+  | "help"
+  | "about";
 
 const PAGES: Tab<Page>[] = [
-  { key: "home", label: "Home" },
+  { key: "studio", label: "Studio" },
+  { key: "recordings", label: "Recordings" },
   { key: "pronunciations", label: "Pronunciations" },
   { key: "settings", label: "Settings" },
   { key: "help", label: "Help" },
@@ -55,7 +64,7 @@ const PAGES: Tab<Page>[] = [
 ];
 
 export default function App() {
-  const [page, setPage] = useState<Page>("home");
+  const [page, setPage] = useState<Page>("studio");
   const [engine, setEngine] = useState<EngineStatus | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -204,25 +213,24 @@ export default function App() {
         </div>
       )}
 
-      {!ready && (
-        <div className={engine?.error ? "banner banner-error" : "banner"}>
-          {engine?.error ? null : <span className="pulse" />}
-          <span>{engine?.error ?? "Warming up the voice engine"}</span>
-          {engine?.error && (
-            <button className="link" onClick={() => void restart()}>
-              Try again
-            </button>
-          )}
+      {/* The footer shows the engine warming up; only a failure, which
+          needs an action, is raised here. */}
+      {!ready && engine?.error && (
+        <div className="banner banner-error">
+          <span>{engine.error}</span>
+          <button className="link" onClick={() => void restart()}>
+            Try again
+          </button>
         </div>
       )}
 
       {/* Pages stay mounted while hidden, so switching never loses the
           script or interrupts a render. */}
       <section
-        id="page-home"
+        id="page-studio"
         role="tabpanel"
-        aria-labelledby="tab-home"
-        hidden={page !== "home"}
+        aria-labelledby="tab-studio"
+        hidden={page !== "studio"}
         className="page"
       >
         {settings && (
@@ -240,6 +248,16 @@ export default function App() {
           onRestartEngine={() => void restart()}
         />
         )}
+      </section>
+
+      <section
+        id="page-recordings"
+        role="tabpanel"
+        aria-labelledby="tab-recordings"
+        hidden={page !== "recordings"}
+        className="page page-narrow"
+      >
+        <RecordingsPage folder={exportDir} active={page === "recordings"} />
       </section>
 
       <section
@@ -264,7 +282,6 @@ export default function App() {
             settings={settings}
             onSettings={updateSettings}
             onReplaced={setSettings}
-            onChooseFolder={() => void chooseFolder()}
             dataDir={dataDir}
             active={page === "settings"}
           />
@@ -299,14 +316,13 @@ export default function App() {
         {settings && (
           <WelcomePage
             onStart={() => {
-              setPage("home");
+              setPage("studio");
               setFocusRequest((n) => n + 1);
             }}
             onOpen={() => {
-              setPage("home");
+              setPage("studio");
               setOpenRequest((n) => n + 1);
             }}
-            onGuide={() => setPage("help")}
             showOnStart={settings.showWelcome}
             onShowOnStart={(on) => updateSettings({ showWelcome: on })}
           />
@@ -325,7 +341,6 @@ export default function App() {
     <Footer
       state={ready ? "ready" : engine?.error ? "error" : "starting"}
       version={version}
-      onHelp={() => setPage("help")}
       onDoc={(doc) => {
         setPage("about");
         setDocRequest((r) => ({ doc, n: (r?.n ?? 0) + 1 }));

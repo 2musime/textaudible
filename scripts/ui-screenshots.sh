@@ -91,7 +91,12 @@ JSON
         xdotool key ctrl+shift+Return
         sleep 2; shoot home-rendering
         sleep 40; shoot home-saved
-        for page in 3 4 5; do xdotool key ctrl+$page; sleep 1; shoot "page$page"; done
+        # Recordings: the file just made, played from the list.
+        xdotool key ctrl+2; sleep 2; shoot recordings
+        # Play button of the first row: content is centred, at most 1440 wide.
+        left=$(( W > 1440 ? (W - 1440) / 2 : 0 ))
+        xdotool mousemove $((left + 50)) 269 click 1; sleep 4; shoot recordings-playing
+        for page in 4 5 6; do xdotool key ctrl+$page; sleep 1; shoot "page$page"; done
         stop
     '
 done

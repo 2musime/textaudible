@@ -350,3 +350,24 @@ export function rememberedScript(): Promise<string | null> {
 export function forgetScript(): Promise<void> {
   return call<void>("forget_script", {}, QUICK_MS);
 }
+
+// --- Recordings ---
+
+export interface Recording {
+  name: string;
+  durationSecs: number;
+  bytes: number;
+  /** Seconds since the Unix epoch. */
+  modified: number;
+}
+
+/** WAV files in the save folder, newest first. Headers only. */
+export function listRecordings(): Promise<Recording[]> {
+  return call<Recording[]>("list_recordings", {}, QUICK_MS);
+}
+
+/** One recording's bytes, loaded only when it is played. */
+export async function readRecording(name: string): Promise<Uint8Array<ArrayBuffer>> {
+  const buf = await call<ArrayBuffer>("read_recording", { name }, 60_000);
+  return new Uint8Array(buf);
+}
