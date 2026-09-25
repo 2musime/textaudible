@@ -1,7 +1,7 @@
 # Textaudible Privacy Policy
 
-**Version 1.0, 23 September 2026**
-**Publisher:** Sokrab Information Technology ("Sokrab", "we")
+**Version 1.0, 23 September 2026**\
+**Publisher:** Sokrab Information Technology ("Sokrab", "we")\
 **Website:** https://sokrab.com
 
 ## The short version
