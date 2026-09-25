@@ -7,9 +7,11 @@
 # Windows must be built on a Windows runner — Tauri does not cross-compile to
 # Windows from Linux (NFR-4.4).
 #
-# Linux is pinned to ubuntu-22.04, NOT ubuntu-latest. A newer runner links a
+# Linux is pinned to ubuntu-24.04, NOT ubuntu-latest. A newer runner links a
 # newer glibc and produces binaries that fail on older user systems (NFR-4.3,
-# risk R-4). Do not "modernise" this.
+# risk R-4). 22.04 cannot build it: the pinned ONNX Runtime needs glibc 2.38
+# (R-15). Hosted CI is not in use (C-5); scripts/release/build.sh is the
+# release path.
 name: Release
 
 on:
@@ -28,7 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-22.04
+          - os: ubuntu-24.04
             label: Linux (AppImage, deb, rpm)
           - os: windows-latest
             label: Windows (MSI, NSIS)
@@ -37,7 +39,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install Linux build dependencies
-        if: matrix.os == 'ubuntu-22.04'
+        if: matrix.os == 'ubuntu-24.04'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev \
@@ -55,7 +57,7 @@ jobs:
       # C4: weights are never committed. They are fetched here and verified
       # against scripts/models.sha256 before they can reach a bundle.
       - name: Fetch and verify model weights (Linux)
-        if: matrix.os == 'ubuntu-22.04'
+        if: matrix.os == 'ubuntu-24.04'
         run: ./scripts/fetch-models.sh
 
       - name: Fetch and verify model weights (Windows)

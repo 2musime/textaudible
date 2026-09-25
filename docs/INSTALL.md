@@ -13,17 +13,29 @@ first launch.
 
 | Platform | File | Size |
 |---|---|---|
-| Fedora, RHEL, openSUSE | `Textaudible-<version>.x86_64.rpm` | ~312 MB |
-| Debian, Ubuntu, Mint | `Textaudible_<version>_amd64.deb` | ~312 MB |
-| Any Linux | `Textaudible_<version>_amd64.AppImage` | ~312 MB |
-| Windows 10/11 | `Textaudible_<version>_x64-setup.exe` or `.msi` | not yet released |
+| Fedora 40 and newer | `textaudible-1.0.0-1.x86_64.rpm` | 323 MB |
+| Ubuntu 24.04 and newer | `Textaudible_1.0.0_amd64.deb` | 327 MB |
+| Other Linux with glibc 2.39+ | `Textaudible_1.0.0_amd64.AppImage` | 401 MB |
+| Windows 10/11 | not yet released | |
+
+Download them from the Textaudible page on GitHub Releases, together with
+`SHA256SUMS`. Check your download before installing:
+
+```sh
+sha256sum -c SHA256SUMS --ignore-missing
+```
+
+It should print `OK` for the file you downloaded.
 
 The size is the speech model: 325 MB of neural network weights that run on your
 machine instead of someone else's server.
 
 ## Requirements
 
-- 64-bit Linux or Windows 10/11
+- 64-bit Linux: Ubuntu 24.04 or newer, Fedora 40 or newer, or another
+  distribution with glibc 2.39 or newer. **Ubuntu 22.04 is not supported**: a
+  part of the speech engine needs a newer system library, and the package
+  refuses to install there rather than install something that cannot start.
 - 16 GB RAM and 4 CPU cores recommended; 8 GB works, more slowly under load.
   The application uses about 600 MB while idle with the model loaded, and up
   to about 1.8 GB while rendering, when it runs two voice engines at once.
@@ -33,23 +45,27 @@ machine instead of someone else's server.
 
 ## Linux
 
-### Fedora, RHEL, openSUSE
+### Fedora
 
 ```sh
-sudo dnf install ./Textaudible-<version>.x86_64.rpm
+sudo dnf install ./textaudible-1.0.0-1.x86_64.rpm
 ```
 
-### Debian, Ubuntu, Mint
+### Ubuntu
 
 ```sh
-sudo apt install ./Textaudible_<version>_amd64.deb
+sudo apt install ./Textaudible_1.0.0_amd64.deb
 ```
 
-### AppImage — no installation
+Textaudible then appears in your applications. On first launch it asks you
+to read and accept the Terms of Use, Privacy Policy and Acceptable Use Policy,
+and to choose a folder for your audio.
+
+### AppImage (no installation)
 
 ```sh
-chmod +x Textaudible_<version>_amd64.AppImage
-./Textaudible_<version>_amd64.AppImage
+chmod +x Textaudible_1.0.0_amd64.AppImage
+./Textaudible_1.0.0_amd64.AppImage
 ```
 
 The AppImage needs no root and installs nothing. It is the right choice for a
@@ -87,23 +103,26 @@ Your settings survive:
 
 | What | Where it lives |
 |---|---|
+| Settings, including your export folder | `~/.local/share/com.sokrab.textaudible/settings.json` |
 | Pronunciation list | `~/.local/share/com.sokrab.textaudible/lexicon.json` |
-| Export folder | Stored by the application, per user |
+| Measured render speed | `~/.local/share/com.sokrab.textaudible/performance.json` |
+| Remembered script, only if turned on | `~/.local/share/com.sokrab.textaudible/remembered-script.txt` |
+| Technical log, never your text | `~/.local/share/com.sokrab.textaudible/logs/` |
 
-Neither is touched by installing or uninstalling. Back up `lexicon.json` if you
-have built up a long list of pronunciations.
+None of these is touched by installing or uninstalling. Back up
+`lexicon.json` if you have built up a long list of pronunciations.
 
 Check for new versions yourself, whenever it suits you, at the download page.
 
 ## Uninstalling
 
 ```sh
-sudo dnf remove Textaudible      # Fedora
+sudo dnf remove textaudible      # Fedora
 sudo apt remove textaudible      # Debian / Ubuntu
 rm Textaudible*.AppImage         # AppImage
 ```
 
-To remove your pronunciation list as well:
+To remove your settings and pronunciation list as well:
 
 ```sh
 rm -rf ~/.local/share/com.sokrab.textaudible

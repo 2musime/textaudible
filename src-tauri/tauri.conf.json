@@ -62,7 +62,10 @@
         "desktopTemplate": "linux/textaudible.desktop.hbs",
         "files": {
           "/usr/share/metainfo/com.sokrab.textaudible.metainfo.xml": "linux/com.sokrab.textaudible.metainfo.xml"
-        }
+        },
+        "depends": [
+          "libc6 (>= 2.39)"
+        ]
       },
       "rpm": {
         "desktopTemplate": "linux/textaudible.desktop.hbs",

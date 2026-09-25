@@ -1,0 +1,26 @@
+# Build environment for Linux release artefacts (SRS NFR-4.3, risks R-4, R-15).
+#
+# A binary links against the glibc of the machine that builds it and will not
+# start on an older one, so the oldest base that can build it wins. That is
+# 24.04, not 22.04: the pinned CPU-only ONNX Runtime needs glibc 2.38 and a
+# GCC 13 libstdc++, so it cannot link on 22.04 at all (R-15). Built here, the
+# binary needs glibc 2.39 and runs on Ubuntu 24.04+ and Fedora 40+.
+FROM docker.io/library/ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      build-essential ca-certificates curl file git pkg-config xz-utils \
+      libwebkit2gtk-4.1-dev librsvg2-dev libssl-dev patchelf \
+    && rm -rf /var/lib/apt/lists/*
+
+# Pinned to the versions the project is developed and gated on.
+ARG RUST=1.98.1
+ARG NODE=22.23.2
+RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "$RUST"
+RUN curl -fsSL "https://nodejs.org/dist/v${NODE}/node-v${NODE}-linux-x64.tar.xz" \
+      | tar -xJ -C /opt && ln -s "/opt/node-v${NODE}-linux-x64/bin/"* /usr/local/bin/
+ENV PATH=/root/.cargo/bin:$PATH
+# linuxdeploy, used for the AppImage, is itself an AppImage; containers have
+# no FUSE, so it must extract itself instead of mounting.
+ENV APPIMAGE_EXTRACT_AND_RUN=1
+WORKDIR /build
