@@ -2,7 +2,7 @@
 
 All notable changes to Textaudible. Versions follow semantic versioning.
 
-## 1.1.0, unreleased
+## 1.1.0, 25 September 2026
 
 A calmer, clearer app.
 
