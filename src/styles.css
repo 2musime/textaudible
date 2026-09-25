@@ -89,18 +89,8 @@ textarea, input, .path, .outcome .text { user-select: text; }
 
 /* --- Header --- */
 
-.header { margin-bottom: 14px; }
-.header h1 {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: -0.012em;
-}
-.tagline {
-  margin: 3px 0 0;
-  color: var(--ink-soft);
-  font-size: 13px;
-}
+
+
 
 /* --- Sections --- */
 
@@ -510,13 +500,7 @@ kbd {
   background: var(--ok);
   flex: none;
 }
-.header-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
+
 
 /* --- Errors --- */
 
@@ -722,7 +706,7 @@ button .icon { vertical-align: -2px; margin-right: 6px; }
 .editor {
   position: relative;
   display: flex;
-  height: clamp(240px, calc(100vh - 520px), 900px);
+  height: clamp(240px, calc(100vh - 450px), 900px);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--bg);
@@ -897,3 +881,38 @@ button .icon { vertical-align: -2px; margin-right: 6px; }
 .voice-row { display: flex; gap: 8px; }
 .voice-row select { flex: 1; min-width: 0; }
 .voice-row button { flex: none; white-space: nowrap; }
+
+/* --- Top bar: brand, tabs and the offline promise in one row --- */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.topbar-inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 32px;
+  height: 52px;
+  display: flex;
+  align-items: stretch;
+  gap: 28px;
+}
+.topbar .brand { flex: none; }
+.topbar h1 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+/* Tabs fill the bar's height, so the active underline sits on its edge. */
+.topbar .tabs { border-bottom: none; margin: 0; align-items: stretch; flex: 1; min-width: 0; }
+.topbar .tab { padding: 0 14px; margin-bottom: 0; font-size: 14px; }
+.topbar .offline { flex: none; align-self: center; }
+.app { padding-top: 20px; }
+@media (min-width: 1040px) {
+  .workspace > .rail { top: 72px; }
+}
+@media (max-width: 900px) {
+  .topbar .offline { display: none; }
+}
+/* The top bar already separates the page; a first divider would double it. */
+.page > .section:first-child,
+.page > div > .section:first-child { border-top: none; padding-top: 4px; }

@@ -154,6 +154,21 @@ export default function App() {
     settings !== null && settings.accepted?.version !== LEGAL_VERSION;
 
   return (
+    <>
+    {/* One bar at the top of the window: who we are, where to go, and the
+        offline promise. Pinned, so navigation is always one click away. */}
+    <header className="topbar">
+      <div className="topbar-inner">
+        <div className="brand">
+          <img className="logo" src={icon} alt="" width={26} height={26} />
+          <h1>Textaudible</h1>
+        </div>
+        <Tabs tabs={PAGES} active={page} onChange={setPage} />
+        <span className="offline" title="Textaudible has no network access">
+          Offline, nothing leaves this machine
+        </span>
+      </div>
+    </header>
     <main className="app">
       {needsAcceptance && (
         <FirstRun
@@ -163,18 +178,6 @@ export default function App() {
           onAccept={(accepted) => updateSettings({ accepted })}
         />
       )}
-      <header className="header">
-        <div className="header-row">
-          <div className="brand">
-            <img className="logo" src={icon} alt="" width={28} height={28} />
-            <h1>Textaudible</h1>
-          </div>
-          <span className="offline">Offline, nothing leaves this machine</span>
-        </div>
-        <p className="tagline">Turn writing into speech.</p>
-      </header>
-
-      <Tabs tabs={PAGES} active={page} onChange={setPage} />
 
       {notice && (
         <div className="banner banner-error">
@@ -270,5 +273,6 @@ export default function App() {
         <AboutPage accepted={settings?.accepted ?? null} />
       </section>
     </main>
+    </>
   );
 }
