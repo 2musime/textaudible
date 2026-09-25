@@ -28,6 +28,9 @@ pub struct Settings {
     pub export_dir: Option<String>,
     pub overwrite: bool,
     pub remember_script: bool,
+    /// Open on the welcome page. On by default; the page itself offers the
+    /// switch.
+    pub show_welcome: bool,
     /// Which legal documents were accepted, and when.
     pub accepted: Option<Acceptance>,
 }
@@ -53,6 +56,7 @@ impl Default for Settings {
             export_dir: None,
             overwrite: false,
             remember_script: false,
+            show_welcome: true,
             accepted: None,
         }
     }

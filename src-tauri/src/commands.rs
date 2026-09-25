@@ -27,7 +27,7 @@ pub struct EngineStatus {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct PreviewResult {
     /// 16-bit PCM WAV, ready for an <audio> element via a blob URL.
     /// Preview is ephemeral and never written to disk (FR-4.2, C5).
@@ -105,6 +105,25 @@ pub async fn preview_line(
     // engine then applies normalisation (FR-1.5).
     let spoken = state.apply_lexicon(&text).await;
     preview(&state, &spoken, &voice, speed).await
+}
+
+/// What every voice sample says: short, ordinary, and with a few sounds that
+/// tell voices apart.
+const VOICE_SAMPLE_TEXT: &str = "Hello. This is how I sound when I read your script aloud.";
+
+/// A short sample of a voice, for choosing one. Made on first request and
+/// kept in memory, so the second listen is instant; never written to disk.
+#[tauri::command]
+pub async fn voice_sample(
+    state: State<'_, AppState>,
+    voice: String,
+) -> Result<PreviewResult, UiError> {
+    if let Some(hit) = state.voice_sample(&voice) {
+        return Ok(hit);
+    }
+    let r = preview(&state, VOICE_SAMPLE_TEXT, &voice, 1.0).await?;
+    state.store_voice_sample(&voice, r.clone());
+    Ok(r)
 }
 
 /// FR-2.7: stop a preview. Takes effect between segments; the UI stops waiting
@@ -670,4 +689,131 @@ pub async fn forget_script(state: State<'_, AppState>) -> Result<(), UiError> {
         let _ = std::fs::remove_file(remembered_path(dir));
     }
     Ok(())
+}
+
+// --- Recordings: play what was saved, without another app ---
+
+/// A saved file, described from its header only: listing never reads audio.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Recording {
+    pub name: String,
+    pub duration_secs: f32,
+    pub bytes: u64,
+    /// Seconds since the Unix epoch.
+    pub modified: u64,
+}
+
+/// More than anyone keeps in one folder; stops a huge folder slowing the list.
+const MAX_RECORDINGS: usize = 500;
+
+/// Larger than 30 minutes of 24 kHz mono 16 bit audio (about 86 MB).
+const MAX_RECORDING_BYTES: u64 = 256 * 1024 * 1024;
+
+fn export_dir(settings: &crate::settings::Settings) -> Result<std::path::PathBuf, UiError> {
+    settings
+        .export_dir
+        .as_ref()
+        .map(std::path::PathBuf::from)
+        .filter(|d| d.is_dir())
+        .ok_or_else(|| {
+            UiError::new(
+                "no_folder",
+                "There is no folder to list yet.\nChoose where to save in Studio.",
+            )
+        })
+}
+
+fn is_wav(name: &str) -> bool {
+    std::path::Path::new(name)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("wav"))
+}
+
+/// WAV files directly in the save folder, newest first.
+#[tauri::command]
+pub async fn list_recordings(state: State<'_, AppState>) -> Result<Vec<Recording>, UiError> {
+    let dir = export_dir(&state.settings().await)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut out: Vec<Recording> = std::fs::read_dir(&dir)
+            .map_err(|e| {
+                UiError::new(
+                    "folder_unreadable",
+                    &format!(
+                        "The folder {} could not be read.\nDetails: {e}",
+                        dir.display()
+                    ),
+                )
+            })?
+            .flatten()
+            .filter_map(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let meta = entry.metadata().ok()?;
+                if !meta.is_file() || !is_wav(&name) {
+                    return None;
+                }
+                // Header only: channels, rate and sample count.
+                let reader = hound::WavReader::open(entry.path()).ok()?;
+                let spec = reader.spec();
+                let duration_secs = reader.duration() as f32 / spec.sample_rate.max(1) as f32;
+                let modified = meta
+                    .modified()
+                    .ok()
+                    .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_secs());
+                Some(Recording {
+                    name,
+                    duration_secs,
+                    bytes: meta.len(),
+                    modified,
+                })
+            })
+            .collect();
+        out.sort_by(|a, b| b.modified.cmp(&a.modified).then(a.name.cmp(&b.name)));
+        out.truncate(MAX_RECORDINGS);
+        Ok(out)
+    })
+    .await
+    .map_err(|e| {
+        UiError::new(
+            "folder_unreadable",
+            &format!("The folder could not be read.\nDetails: {e}"),
+        )
+    })?
+}
+
+/// One recording's bytes, for the player. Only a `.wav` directly inside the
+/// chosen save folder can be read (NFR-3.4): the same check as writing.
+#[tauri::command]
+pub async fn read_recording(
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<tauri::ipc::Response, UiError> {
+    let dir = export_dir(&state.settings().await)?;
+    if !is_wav(&name) {
+        return Err(UiError::new(
+            "not_a_recording",
+            "Only WAV recordings can be played here.",
+        ));
+    }
+    let path = crate::audio::resolve_export_path(&dir, &name)?;
+    let len = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    if len > MAX_RECORDING_BYTES {
+        return Err(UiError::new(
+            "recording_too_large",
+            "This file is too large to play here.\nOpen it in your audio editor.",
+        ));
+    }
+    let bytes = tauri::async_runtime::spawn_blocking(move || std::fs::read(&path))
+        .await
+        .map_err(|e| UiError::new("recording_unreadable", &format!("The recording could not be read.\nDetails: {e}")))?
+        .map_err(|e| {
+            UiError::new(
+                "recording_unreadable",
+                &format!(
+                    "The recording could not be read.\nIt may have been moved or deleted.\nDetails: {e}"
+                ),
+            )
+        })?;
+    Ok(tauri::ipc::Response::new(bytes))
 }

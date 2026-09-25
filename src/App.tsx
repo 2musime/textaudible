@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import icon from "./assets/icon-128.png";
+import { invoke } from "@tauri-apps/api/core";
 import AboutPage from "./AboutPage";
+import RecordingsPage from "./RecordingsPage";
+import Footer from "./Footer";
+import WelcomePage from "./WelcomePage";
 import FirstRun from "./FirstRun";
 import HelpPage from "./HelpPage";
 import { LEGAL_VERSION } from "./legal";
@@ -39,10 +43,20 @@ function legacyChoices(): Partial<Settings> {
   return patch;
 }
 
-type Page = "home" | "pronunciations" | "settings" | "help" | "about";
+/** "welcome" is the start screen: not a tab, reached by opening the app or
+ * clicking the logo. */
+type Page =
+  | "welcome"
+  | "studio"
+  | "recordings"
+  | "pronunciations"
+  | "settings"
+  | "help"
+  | "about";
 
 const PAGES: Tab<Page>[] = [
-  { key: "home", label: "Home" },
+  { key: "studio", label: "Studio" },
+  { key: "recordings", label: "Recordings" },
   { key: "pronunciations", label: "Pronunciations" },
   { key: "settings", label: "Settings" },
   { key: "help", label: "Help" },
@@ -50,7 +64,7 @@ const PAGES: Tab<Page>[] = [
 ];
 
 export default function App() {
-  const [page, setPage] = useState<Page>("home");
+  const [page, setPage] = useState<Page>("studio");
   const [engine, setEngine] = useState<EngineStatus | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -79,9 +93,11 @@ export default function App() {
         if (view.fresh) {
           const merged = { ...view.settings, ...legacyChoices() };
           setSettings(merged);
+          if (merged.showWelcome) setPage("welcome");
           void settingsSet(merged).then(setSettings).catch(() => {});
         } else {
           setSettings(view.settings);
+          if (view.settings.showWelcome) setPage("welcome");
         }
       })
       .catch((e) => setNotice(toUiError(e).message));
@@ -150,31 +166,43 @@ export default function App() {
 
   const ready = Boolean(engine?.ready);
 
+  // Requests to Studio and About from elsewhere: the welcome page's buttons
+  // and the footer's links. A counter, so the same request can repeat.
+  const [openRequest, setOpenRequest] = useState(0);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const [docRequest, setDocRequest] = useState<{ doc: "terms" | "privacy"; n: number } | null>(null);
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => {
+    invoke<{ appVersion: string }>("about_info")
+      .then((a) => setVersion(a.appVersion))
+      .catch(() => {});
+  }, []);
+
   const needsAcceptance =
     settings !== null && settings.accepted?.version !== LEGAL_VERSION;
 
   return (
+    <>
+    {/* One bar at the top of the window: who we are, where to go, and the
+        offline promise. Pinned, so navigation is always one click away. */}
+    <header className="topbar">
+      <div className="topbar-inner">
+        <button
+          className="brand"
+          onClick={() => setPage("welcome")}
+          title="Welcome page"
+          aria-label="Textaudible, welcome page"
+        >
+          <img className="logo" src={icon} alt="" width={26} height={26} />
+          <h1>Textaudible</h1>
+        </button>
+        <Tabs tabs={PAGES} active={page} onChange={setPage} />
+        <span className="offline" title="Textaudible has no network access">
+          Offline, nothing leaves this machine
+        </span>
+      </div>
+    </header>
     <main className="app">
-      {needsAcceptance && (
-        <FirstRun
-          returning={settings.accepted !== null}
-          exportDir={exportDir}
-          onChooseFolder={() => void chooseFolder()}
-          onAccept={(accepted) => updateSettings({ accepted })}
-        />
-      )}
-      <header className="header">
-        <div className="header-row">
-          <div className="brand">
-            <img className="logo" src={icon} alt="" width={28} height={28} />
-            <h1>Textaudible</h1>
-          </div>
-          <span className="offline">Offline, nothing leaves this machine</span>
-        </div>
-        <p className="tagline">Turn writing into speech.</p>
-      </header>
-
-      <Tabs tabs={PAGES} active={page} onChange={setPage} />
 
       {notice && (
         <div className="banner banner-error">
@@ -185,29 +213,30 @@ export default function App() {
         </div>
       )}
 
-      {!ready && (
-        <div className={engine?.error ? "banner banner-error" : "banner"}>
-          {engine?.error ? null : <span className="pulse" />}
-          <span>{engine?.error ?? "Warming up the voice engine"}</span>
-          {engine?.error && (
-            <button className="link" onClick={() => void restart()}>
-              Try again
-            </button>
-          )}
+      {/* The footer shows the engine warming up; only a failure, which
+          needs an action, is raised here. */}
+      {!ready && engine?.error && (
+        <div className="banner banner-error">
+          <span>{engine.error}</span>
+          <button className="link" onClick={() => void restart()}>
+            Try again
+          </button>
         </div>
       )}
 
       {/* Pages stay mounted while hidden, so switching never loses the
           script or interrupts a render. */}
       <section
-        id="page-home"
+        id="page-studio"
         role="tabpanel"
-        aria-labelledby="tab-home"
-        hidden={page !== "home"}
+        aria-labelledby="tab-studio"
+        hidden={page !== "studio"}
         className="page"
       >
         {settings && (
         <Studio
+          openRequest={openRequest}
+          focusRequest={focusRequest}
           settings={settings}
           onSettings={updateSettings}
           voices={engine?.voices ?? []}
@@ -219,6 +248,16 @@ export default function App() {
           onRestartEngine={() => void restart()}
         />
         )}
+      </section>
+
+      <section
+        id="page-recordings"
+        role="tabpanel"
+        aria-labelledby="tab-recordings"
+        hidden={page !== "recordings"}
+        className="page page-narrow"
+      >
+        <RecordingsPage folder={exportDir} active={page === "recordings"} />
       </section>
 
       <section
@@ -243,7 +282,6 @@ export default function App() {
             settings={settings}
             onSettings={updateSettings}
             onReplaced={setSettings}
-            onChooseFolder={() => void chooseFolder()}
             dataDir={dataDir}
             active={page === "settings"}
           />
@@ -267,8 +305,47 @@ export default function App() {
         hidden={page !== "about"}
         className="page page-narrow"
       >
-        <AboutPage accepted={settings?.accepted ?? null} />
+        <AboutPage accepted={settings?.accepted ?? null} docRequest={docRequest} />
+      </section>
+      <section
+        id="page-welcome"
+        aria-label="Welcome"
+        hidden={page !== "welcome"}
+        className="page"
+      >
+        {settings && (
+          <WelcomePage
+            onStart={() => {
+              setPage("studio");
+              setFocusRequest((n) => n + 1);
+            }}
+            onOpen={() => {
+              setPage("studio");
+              setOpenRequest((n) => n + 1);
+            }}
+            showOnStart={settings.showWelcome}
+            onShowOnStart={(on) => updateSettings({ showWelcome: on })}
+          />
+        )}
       </section>
     </main>
+    {/* Above both bars: accepting the terms comes before anything else. */}
+    {needsAcceptance && (
+      <FirstRun
+        returning={settings.accepted !== null}
+        exportDir={exportDir}
+        onChooseFolder={() => void chooseFolder()}
+        onAccept={(accepted) => updateSettings({ accepted })}
+      />
+    )}
+    <Footer
+      state={ready ? "ready" : engine?.error ? "error" : "starting"}
+      version={version}
+      onDoc={(doc) => {
+        setPage("about");
+        setDocRequest((r) => ({ doc, n: (r?.n ?? 0) + 1 }));
+      }}
+    />
+    </>
   );
 }

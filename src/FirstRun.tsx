@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import mark from "./assets/mark-blue.png";
+import FolderPicker from "./FolderPicker";
 import { LEGAL_DOCS, LEGAL_VERSION, type LegalDoc } from "./legal";
 
 /** One legal document, scrollable, as bundled HTML. */
@@ -33,9 +33,8 @@ export default function FirstRun({
   onChooseFolder: () => void;
   onAccept: (acceptance: { version: string; at: number }) => void;
 }) {
-  const [step, setStep] = useState<"welcome" | "terms" | "folder">(
-    returning ? "terms" : "welcome",
-  );
+  // The welcome page now introduces the app, so this starts at the terms.
+  const [step, setStep] = useState<"terms" | "folder">("terms");
   const [reading, setReading] = useState<LegalDoc["key"]>("terms");
   const [agreed, setAgreed] = useState(false);
   const doc = LEGAL_DOCS.find((d) => d.key === reading) ?? LEGAL_DOCS[0];
@@ -47,28 +46,6 @@ export default function FirstRun({
   return (
     <div className="first-run" role="dialog" aria-modal="true" aria-labelledby="fr-title">
       <div className="first-run-card">
-        {step === "welcome" && (
-          <>
-            <img src={mark} alt="" className="first-run-mark" />
-            <h1 id="fr-title">Welcome to Textaudible</h1>
-            <p>
-              Turn your scripts into spoken audio on this computer. Choose a
-              length of 1, 3 or 5 minutes, see how long the speech will be,
-              and save it as one file.
-            </p>
-            <ul className="promises">
-              <li>Works offline. It has no network access at all.</li>
-              <li>Your scripts never leave this computer.</li>
-              <li>No account, no subscription, no per-character billing.</li>
-            </ul>
-            <div className="actions">
-              <button className="primary" onClick={() => setStep("terms")}>
-                Continue
-              </button>
-            </div>
-          </>
-        )}
-
         {step === "terms" && (
           <>
             <h1 id="fr-title">
@@ -126,14 +103,7 @@ export default function FirstRun({
               Choose a folder for the audio you make. You can change it later
               in Settings.
             </p>
-            <div className="export">
-              <span className={exportDir ? "path" : "path unset"}>
-                {exportDir ?? "no folder chosen yet"}
-              </span>
-              <button onClick={onChooseFolder}>
-                {exportDir ? "Change" : "Choose"}
-              </button>
-            </div>
+            <FolderPicker path={exportDir} onChoose={onChooseFolder} />
             <div className="actions">
               <button className="primary" onClick={accept}>
                 {exportDir ? "Start" : "Skip for now"}

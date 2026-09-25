@@ -161,6 +161,10 @@ else
     echo "ok"
 fi
 
+# WCAG AAA: every text colour meets 7:1 on the surfaces it is used
+# on. Reads the live palette from src/styles.css.
+run "text contrast (WCAG AAA)" node scripts/check-contrast.mjs
+
 # House style: no em dashes in anything the user reads.
 printf '  %-34s' "no em dashes in UI copy"
 # The legal documents are shown inside the app, so they count as UI copy.

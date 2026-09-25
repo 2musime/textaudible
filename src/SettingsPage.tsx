@@ -12,14 +12,13 @@ import {
 } from "./api";
 
 /**
- * Preferences that change rarely. Voice, speed, gap and length live on Home,
- * where they are used, and are saved from there too.
+ * Preferences that change rarely. Voice, delivery, length and the save folder
+ * live in Studio, where they are used, and are saved from there too.
  */
 export default function SettingsPage({
   settings,
   onSettings,
   onReplaced,
-  onChooseFolder,
   dataDir,
   active,
 }: {
@@ -27,7 +26,6 @@ export default function SettingsPage({
   onSettings: (patch: Partial<Settings>) => void;
   /** After a reset, the whole object is new. */
   onReplaced: (s: Settings) => void;
-  onChooseFolder: () => void;
   dataDir: string | null;
   /** Refresh machine figures each time the page is opened. */
   active: boolean;
@@ -67,34 +65,12 @@ export default function SettingsPage({
     <div className="settings">
       <section className="section">
         <div className="section-head">
-          <h2>Saving</h2>
+          <h2>Files</h2>
         </div>
-        <div className="export">
-          <span className={settings.exportDir ? "path" : "path unset"}>
-            {settings.exportDir ?? "no folder chosen yet"}
-          </span>
-          <button onClick={onChooseFolder}>
-            {settings.exportDir ? "Change" : "Choose"}
-          </button>
-        </div>
-        <div className="segmented two" role="radiogroup" aria-label="Output">
-          <button
-            role="radio"
-            aria-checked={settings.singleFile}
-            className={settings.singleFile ? "on" : ""}
-            onClick={() => onSettings({ singleFile: true })}
-          >
-            One file
-          </button>
-          <button
-            role="radio"
-            aria-checked={!settings.singleFile}
-            className={!settings.singleFile ? "on" : ""}
-            onClick={() => onSettings({ singleFile: false })}
-          >
-            A file per line
-          </button>
-        </div>
+        <p className="hint">
+          The folder and the choice of one file or a file per line are in
+          Studio, next to where each file is made.
+        </p>
         <label className="checkbox">
           <input
             type="checkbox"
@@ -128,7 +104,7 @@ export default function SettingsPage({
         <p className="hint">
           {settings.rememberScript
             ? "Your current script is kept in the folder above, and restored when you next open Textaudible. Turning this off deletes that copy."
-            : "Off: your script is not saved unless you save it yourself. Nothing is ever sent anywhere."}
+            : "Off: your script is not saved unless you save it yourself."}
         </p>
         <p className="hint">
           A small log of technical events, never your text, is kept in the

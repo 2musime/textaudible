@@ -2,6 +2,52 @@
 
 All notable changes to Textaudible. Versions follow semantic versioning.
 
+## 1.1.0, 25 September 2026
+
+A calmer, clearer app.
+
+### New
+
+- A welcome page when the app opens: the promise in one line, Start writing
+  and Open a script. It can be switched off, and the logo brings it back.
+- A Recordings page: the audio files in your save folder, newest first,
+  played right in the app. Files are only read when you play them.
+- A status bar along the bottom: whether the voice engine is ready, links to
+  the terms and the privacy policy, and the version.
+- Line numbers beside the script, with a play button on the current line.
+- Voices have friendly names with facts, such as "Bella (US)" and "American
+  English, female voice", and a Listen button that plays a sample.
+- The player has volume and mute, and shows time played and time remaining.
+- Ctrl + Shift + Enter makes the audio file.
+
+### Changed
+
+- Tabs sit in one bar at the top of the window, with the offline badge.
+- "Home" is now "Studio", where scripts are written, heard and made.
+- Each thing is said once: the offline promise, shortcuts, engine status and
+  "saved" no longer repeat, and the save folder lives only in Studio.
+- The workspace uses the whole window, with fewer boxes and lines; a
+  1366 x 768 laptop screen shows the script, actions and player at once.
+- The main button shows what is happening: a spinner and percentage while it
+  works, and "Saved" once the file is written.
+- Length is now "Full script", or a "Sample" of 1, 3 or 5 minutes. Nothing is
+  sped up or cut mid-sentence, and the app says so.
+- Speed and pause are folded into one Delivery line, with Adjust to open them.
+- A compact folder picker on Home, in Settings and on first run.
+
+### Accessibility
+
+- All text meets WCAG AAA contrast (7:1), including secondary text and
+  disabled buttons. Control and editor edges meet 3:1. Both are checked on
+  every build.
+- Every control shows a visible focus ring; the player works from the
+  keyboard.
+
+### Fixed
+
+- Saving as one file reported "3 files written"; it now says "Saved as one
+  file".
+
 ## 1.0.0, 23 September 2026
 
 First public release, published by Sokrab Information Technology.

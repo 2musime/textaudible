@@ -1,6 +1,6 @@
 # Textaudible Acceptable Use Policy
 
-**Version 1.0, 23 September 2026**
+**Version 1.0, 23 September 2026**\
 **Publisher:** Sokrab Information Technology
 
 Textaudible makes convincing synthetic speech. That is useful, and it can be
