@@ -10,6 +10,7 @@ pub mod commands;
 pub mod engine;
 pub mod error;
 pub mod estimate;
+pub mod fsx;
 pub mod guards;
 pub mod lexicon;
 pub mod log;

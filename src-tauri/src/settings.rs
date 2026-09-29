@@ -146,7 +146,7 @@ pub fn save(path: &Path, settings: &Settings) -> Result<(), String> {
         .map_err(|e| format!("Settings could not be saved.\nDetails: {e}"))?;
     let tmp = path.with_extension("json.tmp");
     std::fs::write(&tmp, body)
-        .and_then(|()| std::fs::rename(&tmp, path))
+        .and_then(|()| crate::fsx::replace_file(&tmp, path))
         .map_err(|e| {
             format!(
                 "Settings could not be saved to {}.\nCheck there is free disk space.\nDetails: {e}",
