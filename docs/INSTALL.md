@@ -13,10 +13,10 @@ first launch.
 
 | Platform | File | Size |
 |---|---|---|
-| Fedora 40 and newer | `textaudible-1.0.0-1.x86_64.rpm` | 323 MB |
-| Ubuntu 24.04 and newer | `Textaudible_1.0.0_amd64.deb` | 327 MB |
-| Other Linux with glibc 2.39+ | `Textaudible_1.0.0_amd64.AppImage` | 401 MB |
-| Windows 10 and 11, 64-bit | `Textaudible_<version>_x64-setup.exe` | about 510 MB |
+| Fedora 40 and newer | `textaudible-1.2.0-1.x86_64.rpm` | 323 MB |
+| Ubuntu 24.04 and newer | `Textaudible_1.2.0_amd64.deb` | 327 MB |
+| Other Linux with glibc 2.39+ | `Textaudible_1.2.0_amd64.AppImage` | 401 MB |
+| Windows 10 and 11, 64-bit | `Textaudible_1.2.0_x64-setup.exe` | about 510 MB |
 
 Download them from the Textaudible page on GitHub Releases, together with
 `SHA256SUMS`. Check your download before installing:
@@ -29,7 +29,7 @@ It should print `OK` for the file you downloaded. On Windows, in PowerShell,
 compare this with the line for your file in `SHA256SUMS`:
 
 ```powershell
-Get-FileHash .\Textaudible_<version>_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\Textaudible_1.2.0_x64-setup.exe -Algorithm SHA256
 ```
 
 The size is the speech model: 325 MB of neural network weights that run on your
@@ -54,13 +54,13 @@ machine instead of someone else's server.
 ### Fedora
 
 ```sh
-sudo dnf install ./textaudible-1.0.0-1.x86_64.rpm
+sudo dnf install ./textaudible-1.2.0-1.x86_64.rpm
 ```
 
 ### Ubuntu
 
 ```sh
-sudo apt install ./Textaudible_1.0.0_amd64.deb
+sudo apt install ./Textaudible_1.2.0_amd64.deb
 ```
 
 Textaudible then appears in your applications. On first launch it asks you
@@ -70,8 +70,8 @@ and to choose a folder for your audio.
 ### AppImage (no installation)
 
 ```sh
-chmod +x Textaudible_1.0.0_amd64.AppImage
-./Textaudible_1.0.0_amd64.AppImage
+chmod +x Textaudible_1.2.0_amd64.AppImage
+./Textaudible_1.2.0_amd64.AppImage
 ```
 
 The AppImage needs no root and installs nothing. It is the right choice for a
@@ -92,7 +92,7 @@ sudo apt install libwebkit2gtk-4.1-0
 
 ## Windows
 
-1. Double-click `Textaudible_<version>_x64-setup.exe`.
+1. Double-click `Textaudible_1.2.0_x64-setup.exe`.
 2. Windows SmartScreen shows **"Windows protected your PC"**. The installer
    is not code-signed, because a certificate costs money that a pre-revenue
    product does not have (risk R-5). Choose **More info**, then **Run

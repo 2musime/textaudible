@@ -2,7 +2,7 @@
 
 All notable changes to Textaudible. Versions follow semantic versioning.
 
-## Unreleased
+## 1.2.0, 29 September 2026
 
 Textaudible on Windows.
 
