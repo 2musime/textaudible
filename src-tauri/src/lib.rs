@@ -14,6 +14,8 @@ pub mod guards;
 pub mod lexicon;
 pub mod log;
 pub mod normalize;
+#[cfg(windows)]
+pub mod onnxruntime;
 pub mod pipeline;
 pub mod plan;
 pub mod profile;
@@ -92,6 +94,11 @@ pub fn run() {
                 );
             }
 
+            #[cfg(windows)]
+            if let Ok(dir) = handle.path().resource_dir() {
+                onnxruntime::set_library_path(onnxruntime::bundled_dll(&dir));
+            }
+
             tauri::async_runtime::spawn(async move {
                 let (model, voices) = resolve_model_paths(&handle);
                 state.load(model, voices).await;
@@ -115,7 +122,7 @@ pub fn run() {
 /// the workspace layout that `scripts/fetch-models.sh` creates.
 fn resolve_model_paths(app: &tauri::AppHandle) -> (std::path::PathBuf, std::path::PathBuf) {
     if let Ok(dir) = app.path().resource_dir() {
-        let model = dir.join("models/model.onnx");
+        let model = dir.join("models").join("model.onnx");
         let voices = dir.join("voices");
         if model.exists() && voices.is_dir() {
             return (model, voices);

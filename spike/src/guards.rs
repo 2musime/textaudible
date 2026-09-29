@@ -72,6 +72,23 @@ pub fn force_cpu_provider() {
     }
 }
 
+/// Load the pinned CPU-only onnxruntime.dll by absolute path. Without this,
+/// ort loads a bare `onnxruntime.dll`, which can resolve to the older copy in
+/// System32. The product does the same in src-tauri/src/onnxruntime.rs.
+#[cfg(windows)]
+pub fn load_cpu_onnxruntime() {
+    let dll = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../vendor/onnxruntime/x86_64-pc-windows-msvc/onnxruntime.dll");
+    assert!(
+        dll.is_file(),
+        "{} missing. Run scripts/fetch-onnxruntime.sh.",
+        dll.display()
+    );
+    ort::init_from(&dll)
+        .unwrap_or_else(|e| panic!("could not load {}: {e}", dll.display()))
+        .commit();
+}
+
 /// Apply every guard. Call once, before any engine or G2P work.
 pub fn apply_all() {
     enforce_no_subprocess_g2p();

@@ -126,6 +126,9 @@ impl KokoroEngine {
             });
         }
 
+        #[cfg(windows)]
+        crate::onnxruntime::ensure_loaded()?;
+
         // Both parameters share one generic `P`, so they must be the same type.
         let session = kokoro_en::SessionOptions {
             intra_threads: options.intra_threads,

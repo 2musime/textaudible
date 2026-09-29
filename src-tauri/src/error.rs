@@ -72,6 +72,17 @@ pub enum EngineError {
 
     #[error("The speech engine is still starting up. Try again in a moment.")]
     NotReady,
+
+    #[cfg(windows)]
+    #[error(
+        "The speech runtime could not be loaded from {path}.\n\
+         Reinstall Textaudible to restore it.\n\
+         Details: {source_message}"
+    )]
+    RuntimeUnavailable {
+        path: PathBuf,
+        source_message: String,
+    },
 }
 
 #[derive(Debug, Error)]
@@ -110,6 +121,8 @@ impl EngineError {
             Self::EmptyOutput => "empty_output",
             Self::Cancelled => "cancelled",
             Self::NotReady => "not_ready",
+            #[cfg(windows)]
+            Self::RuntimeUnavailable { .. } => "runtime_unavailable",
             Self::Crashed => "crashed",
             Self::TimedOut { .. } => "timed_out",
             Self::PreviewTooLong { .. } => "preview_too_long",

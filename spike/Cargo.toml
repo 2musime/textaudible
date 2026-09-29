@@ -17,3 +17,8 @@ hound = "3.5"
 rayon = "1.10"
 anyhow = "1.0"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "sync", "time"] }
+
+# Features unify across the workspace, so on Windows the spike gets ort's
+# load-dynamic too and must load the pinned DLL itself. See guards.rs.
+[target.'cfg(windows)'.dependencies]
+ort = { version = "=2.0.0-rc.13", default-features = false, features = ["load-dynamic"] }
