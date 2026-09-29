@@ -12,5 +12,11 @@
 # The path names a target because the library is a target's. Cargo applies an
 # [env] value only when the variable is not already set, so a cross build just
 # exports its own ORT_LIB_PATH and this default steps aside.
+#
+# Windows ignores this value. There, ort's load-dynamic feature makes ort-sys
+# link and download nothing, and the app loads Microsoft's CPU-only
+# onnxruntime.dll at runtime (src-tauri/src/onnxruntime.rs). If load-dynamic
+# were ever lost, a Windows build would fail to link this Linux path rather
+# than quietly fetch a GPU build.
 [env]
 ORT_LIB_PATH = { value = "vendor/onnxruntime/x86_64-unknown-linux-gnu", relative = true }

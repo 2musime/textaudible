@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["nsis"],
+    "resources": {
+      "../vendor/onnxruntime/x86_64-pc-windows-msvc/onnxruntime.dll": "onnxruntime/onnxruntime.dll",
+      "../vendor/onnxruntime/x86_64-pc-windows-msvc/LICENSE": "onnxruntime/LICENSE",
+      "../vendor/onnxruntime/x86_64-pc-windows-msvc/ThirdPartyNotices.txt": "onnxruntime/ThirdPartyNotices.txt",
+      "../vendor/vcruntime/x86_64-pc-windows-msvc/msvcp140.dll": "msvcp140.dll",
+      "../vendor/vcruntime/x86_64-pc-windows-msvc/msvcp140_1.dll": "msvcp140_1.dll",
+      "../vendor/vcruntime/x86_64-pc-windows-msvc/vcruntime140.dll": "vcruntime140.dll",
+      "../vendor/vcruntime/x86_64-pc-windows-msvc/vcruntime140_1.dll": "vcruntime140_1.dll"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "offlineInstaller",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}

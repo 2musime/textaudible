@@ -110,6 +110,8 @@ async fn main() {
         .parent()
         .map(PathBuf::from)
         .unwrap_or_default();
+    #[cfg(windows)]
+    textaudible::onnxruntime::set_library_path(textaudible::onnxruntime::vendor_dll(&root));
     let engine = KokoroEngine::load(&root.join("models/model.onnx"), &root.join("voices"))
         .await
         .unwrap_or_else(|e| panic!("load failed: {e}"));

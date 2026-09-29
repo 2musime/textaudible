@@ -15,9 +15,14 @@
 # Hashes are the upstream values from ort-sys 2.0.0-rc.13
 # build/download/dist.tsv, independently re-verified on download.
 #
-# Note for Windows: there is no CPU-only row upstream. The leanest available is
-# +directml, a Microsoft DirectX component rather than an NVIDIA one. Add it
-# here when Windows packaging unblocks, and record the licence position then.
+# Windows: ort-sys has no CPU-only Windows row (the leanest is +directml), so
+# Windows uses Microsoft's own CPU release instead, MIT licensed. It is a DLL,
+# loaded at runtime by absolute path through ort's load-dynamic feature; see
+# src-tauri/src/onnxruntime.rs. Same ONNX Runtime version as Linux, 1.28.0,
+# which is what ort 2.0.0-rc.13 is built against. The hash is the digest
+# GitHub publishes for the release asset, independently re-verified on
+# download.
 #
 # target<TAB>features<TAB>url<TAB>sha256
 x86_64-unknown-linux-gnu	none	https://cdn.pyke.io/0/pyke:ort-rs/ms@1.28.0/x86_64-unknown-linux-gnu.tar.lzma2	e454f710f8a49f53aa5b4ff51e3454ae1835777e431c6c35c5255ce6f205fd68
+x86_64-pc-windows-msvc	none	https://github.com/microsoft/onnxruntime/releases/download/v1.28.0/onnxruntime-win-x64-1.28.0.zip	abef733dacbe2f571547a7150b479b5cb9cc0df22f96c24983a42cadb1b4f8bc
