@@ -71,6 +71,7 @@ pub fn detect() -> EngineProfile {
 
 /// Installed memory, where the platform makes it cheap to read. Unknown means
 /// assume enough, since the product targets 16 GB machines.
+#[cfg(not(windows))]
 fn total_ram_gb() -> Option<f64> {
     let info = std::fs::read_to_string("/proc/meminfo").ok()?;
     let kb: f64 = info
@@ -81,6 +82,19 @@ fn total_ram_gb() -> Option<f64> {
         .parse()
         .ok()?;
     Some(kb / 1024.0 / 1024.0)
+}
+
+#[cfg(windows)]
+fn total_ram_gb() -> Option<f64> {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut status = MEMORYSTATUSEX {
+        dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+        ..unsafe { std::mem::zeroed() }
+    };
+    if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
+        return None;
+    }
+    Some(status.ullTotalPhys as f64 / 1024.0 / 1024.0 / 1024.0)
 }
 
 #[cfg(test)]
@@ -111,5 +125,12 @@ mod tests {
     #[test]
     fn unknown_memory_assumes_the_target_machine() {
         assert_eq!(choose(4, None).engines, 2);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_reports_installed_memory() {
+        let gb = total_ram_gb().expect("GlobalMemoryStatusEx should succeed");
+        assert!((0.5..16384.0).contains(&gb), "implausible RAM: {gb} GB");
     }
 }

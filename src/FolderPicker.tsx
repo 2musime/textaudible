@@ -4,7 +4,9 @@ import { FolderIcon } from "./icons";
 export function shortPath(path: string): string {
   const parts = path.split(/[\\/]/).filter(Boolean);
   if (parts.length <= 2) return path;
-  return `…/${parts.slice(-2).join("/")}`;
+  // Rejoin with the separator the path uses, so Windows shows backslashes.
+  const sep = path.includes("\\") && !path.includes("/") ? "\\" : "/";
+  return `…${sep}${parts.slice(-2).join(sep)}`;
 }
 
 /**

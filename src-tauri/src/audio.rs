@@ -19,9 +19,18 @@ const ILLEGAL: &[char] = &['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
 
 /// Reserved device names on Windows. `CON.wav` is still the console.
 const RESERVED: &[&str] = &[
-    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "COM0", "COM1", "COM2", "COM3", "COM4",
+    "COM5", "COM6", "COM7", "COM8", "COM9", "COM¹", "COM²", "COM³", "LPT0", "LPT1", "LPT2", "LPT3",
+    "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "LPT¹", "LPT²", "LPT³",
 ];
+
+/// Whether Windows would open a device rather than a file. The device name is
+/// what comes before the first dot, so `NUL.tar.gz` is still NUL, and Windows
+/// ignores trailing spaces there too.
+fn is_reserved(name: &str) -> bool {
+    let base = name.split('.').next().unwrap_or(name).trim_end_matches(' ');
+    RESERVED.contains(&base.to_uppercase().as_str())
+}
 
 /// Turn a line of script into a safe filename stem.
 ///
@@ -58,10 +67,11 @@ pub fn safe_stem(input: &str, fallback: &str) -> String {
     if stem.is_empty() {
         return fallback.to_string();
     }
-    // A reserved name is reserved with any extension.
-    let upper = stem.to_ascii_uppercase();
-    if RESERVED.contains(&upper.as_str()) {
-        return format!("{stem}-file");
+    // A reserved name is reserved with any extension, so the suffix goes
+    // before the first dot: `nul.x` becomes `nul-file.x`.
+    if is_reserved(&stem) {
+        let dot = stem.find('.').unwrap_or(stem.len());
+        return format!("{}-file{}", &stem[..dot], &stem[dot..]);
     }
     stem
 }
@@ -98,6 +108,8 @@ pub fn resolve_export_path(export_dir: &Path, name: &str) -> Result<PathBuf, Aud
         })
         || name.contains('/')
         || name.contains('\\');
+    #[cfg(windows)]
+    let escapes = escapes || !plain_windows_file_name(name);
 
     if escapes {
         return Err(AudioError::PathEscapesExportDir {
@@ -116,9 +128,31 @@ pub fn resolve_export_path(export_dir: &Path, name: &str) -> Result<PathBuf, Aud
         {
             return Err(AudioError::PathEscapesExportDir { path: joined });
         }
+        // An existing file may itself be a link out of the folder, which
+        // read_recording would follow. Both sides carry the same \\?\ prefix.
+        #[cfg(windows)]
+        if let Ok(real_file) = joined.canonicalize()
+            && !real_file.starts_with(&real_dir)
+        {
+            return Err(AudioError::PathEscapesExportDir { path: joined });
+        }
     }
 
     Ok(joined)
+}
+
+/// Whether Windows treats `name` as an ordinary file in the folder. Refuses a
+/// stream (`a.wav:s` opens an NTFS alternate data stream, not a file), a device
+/// (`NUL.wav`), the characters Windows forbids, and a trailing dot or space,
+/// which Windows silently strips so the name would not be the one checked.
+#[cfg(windows)]
+fn plain_windows_file_name(name: &str) -> bool {
+    !(name.is_empty()
+        || name == "."
+        || name.ends_with('.')
+        || name.ends_with(' ')
+        || name.chars().any(|c| c.is_control() || ILLEGAL.contains(&c))
+        || is_reserved(name))
 }
 
 /// Encode to an in-memory WAV, for preview playback in the webview.
@@ -302,6 +336,17 @@ mod tests {
     }
 
     #[test]
+    fn stem_avoids_reserved_names_with_an_extension() {
+        assert_eq!(safe_stem("nul.x", "x"), "nul-file.x");
+        assert_eq!(safe_stem("Com1.notes.txt", "x"), "Com1-file.notes.txt");
+        assert_eq!(safe_stem("lpt0", "x"), "lpt0-file");
+        assert_eq!(safe_stem("conout$", "x"), "conout$-file");
+        // Only an exact device name is reserved, not one that starts like it.
+        assert_eq!(safe_stem("console", "x"), "console");
+        assert_eq!(safe_stem("com10", "x"), "com10");
+    }
+
+    #[test]
     fn stem_is_length_capped_without_trailing_dash() {
         let s = safe_stem(&"word ".repeat(40), "x");
         assert!(s.len() <= 48, "got {} chars", s.len());
@@ -352,6 +397,77 @@ mod tests {
             resolve_export_path(missing, "a.wav"),
             Err(AudioError::ExportDirMissing { .. })
         ));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn export_path_rejects_names_windows_would_not_treat_as_a_file() {
+        let dir = std::env::temp_dir();
+        for name in [
+            "a.wav:stream",
+            "a.wav:stream:$DATA",
+            "NUL.wav",
+            "nul.x.wav",
+            "com1.WAV",
+            "CON",
+            "a.wav.",
+            "a.wav ",
+            "a<b.wav",
+            "a|b.wav",
+            "a?.wav",
+            "a*.wav",
+            "a\"b.wav",
+            "",
+            ".",
+        ] {
+            assert!(
+                resolve_export_path(&dir, name).is_err(),
+                "{name:?} must be refused"
+            );
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn export_path_rejects_a_file_link_out_of_the_folder() {
+        let base = std::env::temp_dir().join(format!("ta-link-{}", std::process::id()));
+        let inside = base.join("export");
+        std::fs::create_dir_all(&inside).unwrap();
+        let outside = base.join("secret.wav");
+        std::fs::write(&outside, b"x").unwrap();
+        let link = inside.join("0001-line.wav");
+        // A file symlink needs Developer Mode or admin; a directory junction
+        // needs neither and is resolved by the same canonicalize().
+        if std::os::windows::fs::symlink_file(&outside, &link).is_err() {
+            let junction = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(&link)
+                .arg(&base)
+                .output();
+            if !junction.is_ok_and(|o| o.status.success()) {
+                eprintln!("SKIPPING: could not create a symlink or a junction");
+                let _ = std::fs::remove_dir_all(&base);
+                return;
+            }
+        }
+        let result = resolve_export_path(&inside, "0001-line.wav");
+        let _ = std::fs::remove_dir_all(&base);
+        assert!(matches!(
+            result,
+            Err(AudioError::PathEscapesExportDir { .. })
+        ));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn export_path_works_with_a_verbatim_export_dir() {
+        // canonicalize() hands back \\?\C:\... on Windows; a folder given in
+        // that form must behave like the plain one.
+        let dir = std::env::temp_dir().canonicalize().unwrap();
+        assert!(dir.to_string_lossy().starts_with(r"\\?\"));
+        let p = resolve_export_path(&dir, "0001-line.wav").unwrap();
+        assert!(p.starts_with(&dir));
+        assert!(resolve_export_path(&dir, "..\\escape.wav").is_err());
     }
 
     #[test]

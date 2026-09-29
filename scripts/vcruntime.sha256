@@ -1,0 +1,23 @@
+# Pinned Visual C++ runtime DLLs shipped beside textaudible-app.exe on Windows.
+#
+# Why: onnxruntime.dll (scripts/onnxruntime.sha256) imports msvcp140.dll,
+# msvcp140_1.dll, vcruntime140.dll and vcruntime140_1.dll. The app's own exe
+# does not, because `tauri build` links the CRT statically. A clean Windows PC
+# may have no Visual C++ runtime installed, and the app promises to work with
+# no internet, so the four DLLs ship app-local rather than via vc_redist.
+#
+# Source: the Visual Studio install on the build machine,
+#   <VS>\VC\Redist\MSVC\<version>\x64\Microsoft.VC145.CRT\
+# redistributable unmodified with a program under the Visual Studio licence
+# ("Distributable Code", https://aka.ms/vs/18/redistribution, the VC\redist
+# folder). Microsoft proprietary, not open source; recorded in SRS R-17.
+#
+# A different Visual Studio update carries different files. That is a
+# deliberate repin, not an automatic one: update the version and all hashes
+# together.
+#
+# version<TAB>file<TAB>sha256
+14.51.36231	msvcp140.dll	7c26614e1d733892c2deac7e245ce115504b1d80592dd0a01b08e3e5a55f89ca
+14.51.36231	msvcp140_1.dll	206c931bf90fdad8816de3b5e2ef80b2bcaa9406c89ecc05fe6fddffe251e982
+14.51.36231	vcruntime140.dll	d1f4225df2cd877dbf130d5668a021dce3f94118455ff5ec952061c30afc9ce7
+14.51.36231	vcruntime140_1.dll	a7146c08f89fe5b04541ab507cdb59ff7b44534d4ba3c668a426c6450a03434e

@@ -2,6 +2,39 @@
 
 All notable changes to Textaudible. Versions follow semantic versioning.
 
+## Unreleased
+
+Textaudible on Windows.
+
+### New
+
+- Windows 10 and 11 (64-bit) support, with a per-user installer that needs
+  no administrator rights. It carries everything the app needs, including
+  the WebView2 runtime and the Visual C++ runtime, so it installs and runs
+  with no internet connection.
+- The speech engine on Windows runs on Microsoft's CPU-only ONNX Runtime
+  1.28.0, the same version as on Linux, loaded only from the app's own
+  folder, never from Windows itself.
+- Settings shows the installed memory on Windows, and the engine is sized
+  from it as on Linux.
+
+### Fixed
+
+- Scripts saved with Windows line endings open as clean lines.
+- File names that Windows reserves for devices, such as `nul.notes`, are
+  now avoided with any extension, not only on their own.
+- Saving settings or a script no longer fails when a virus scanner or the
+  search indexer is reading the file at the same moment.
+
+### Behind the scenes
+
+- `.gitattributes` keeps LF line endings on every checkout, so the build
+  scripts work in Git Bash on Windows.
+- The project gate runs in Git Bash, fails on any GPU provider DLL in the
+  build, and says when a Linux-only check is skipped. Its em dash check
+  now actually detects em dashes.
+- `THIRD_PARTY_LICENSES.md` now lists ONNX Runtime, on both platforms.
+
 ## 1.1.0, 25 September 2026
 
 A calmer, clearer app.

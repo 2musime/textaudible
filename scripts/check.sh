@@ -13,6 +13,13 @@ set -uo pipefail
 
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# Git Bash on Windows has no nm or strings, and builds .exe files. Checks that
+# cannot run there say so; none may pass by default.
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) windows=1; exe=.exe ;;
+    *)                    windows=0; exe= ;;
+esac
+
 fail=0
 run() {
     local label="$1"; shift
@@ -127,6 +134,44 @@ else
     echo "ok"
 fi
 
+# R-12 on Windows: the app loads Microsoft's CPU-only onnxruntime.dll, and no
+# GPU execution provider DLL may exist anywhere in the build tree or bundle.
+# The staged copy beside the built app must be the pinned one.
+if [ "$windows" = 1 ]; then
+    run "ONNX Runtime DLL pinned"   scripts/fetch-onnxruntime.sh --verify
+    run "VC++ runtime DLLs pinned"  scripts/fetch-vcruntime.sh --verify
+
+    printf '  %-34s' "no GPU provider DLL (Windows)"
+    gpu_dlls=$(find target -type f \( -iname 'DirectML.dll' -o -iname 'onnxruntime_providers_*.dll' \
+        -o -iname 'cudart*.dll' -o -iname 'cublas*.dll' -o -iname 'cudnn*.dll' -o -iname 'nvinfer*.dll' \) \
+        2>/dev/null)
+    if [ -n "$gpu_dlls" ]; then
+        echo "FAIL"; echo "$gpu_dlls" | head -10 | sed 's/^/      /'; fail=1
+    else
+        echo "ok"
+    fi
+
+    printf '  %-34s' "staged onnxruntime.dll is pinned"
+    vendored=vendor/onnxruntime/x86_64-pc-windows-msvc/onnxruntime.dll
+    staged=$(find target -type f -ipath '*/onnxruntime/onnxruntime.dll' 2>/dev/null)
+    if [ -z "$staged" ]; then
+        echo "SKIPPED (not built)"
+    elif [ ! -f "$vendored" ]; then
+        echo "FAIL"; echo "      $vendored missing, run scripts/fetch-onnxruntime.sh"; fail=1
+    else
+        want=$(sha256sum "$vendored" | cut -d' ' -f1)
+        bad=""
+        for f in $staged; do
+            [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$want" ] || bad="$bad $f"
+        done
+        if [ -n "$bad" ]; then
+            echo "FAIL"; echo "      not the pinned DLL:$bad"; fail=1
+        else
+            echo "ok"
+        fi
+    fi
+fi
+
 # C5 / NFR-3.5: kokoro-en prints the user's script text and phonemes to stderr
 # in synthesizer.rs, guarded by #[cfg(debug_assertions)]. Release builds are
 # therefore clean (verified empirically: zero occurrences). If an upstream
@@ -168,9 +213,11 @@ run "text contrast (WCAG AAA)" node scripts/check-contrast.mjs
 # House style: no em dashes in anything the user reads.
 printf '  %-34s' "no em dashes in UI copy"
 # The legal documents are shown inside the app, so they count as UI copy.
-if grep -rlq "\xe2\x80\x94" src/ LICENSE.md docs/legal/ 2>/dev/null; then
+# $'...' makes bash emit the UTF-8 bytes; grep itself does not read \x escapes.
+em_dash=$'\xe2\x80\x94'
+if grep -rlq "$em_dash" src/ LICENSE.md docs/legal/ 2>/dev/null; then
     echo "FAIL"
-    grep -rn "\xe2\x80\x94" src/ LICENSE.md docs/legal/ 2>/dev/null | head -5 | sed 's/^/      /'
+    grep -rn "$em_dash" src/ LICENSE.md docs/legal/ 2>/dev/null | head -5 | sed 's/^/      /'
     fail=1
 else
     echo "ok"
@@ -184,13 +231,19 @@ fi
 # Detected by looking for the built asset keys. Checking for the dev URL does
 # NOT work: tauri embeds the whole config, devUrl included, in every build.
 printf '  %-34s' "release binary embeds frontend"
-bin=target/release/textaudible-app
+bin=target/release/textaudible-app$exe
 asset=$(ls dist/assets/*.js 2>/dev/null | head -1)
+# Git Bash has no strings(1); grep -a reads the binary directly instead.
+if [ "$windows" = 1 ]; then
+    embedded() { grep -acF "/assets/$(basename "$asset")" "$bin" || true; }
+else
+    embedded() { strings "$bin" 2>/dev/null | grep -cF "/assets/$(basename "$asset")" || true; }
+fi
 if [ ! -f "$bin" ]; then
     echo "SKIPPED (not built)"
 elif [ -z "$asset" ]; then
     echo "SKIPPED (no dist build to compare)"
-elif [ "$(strings "$bin" 2>/dev/null | grep -cF "/assets/$(basename "$asset")" || true)" != "0" ]; then
+elif [ "$(embedded)" != "0" ]; then
     echo "ok"
 else
     echo "FAIL"
@@ -207,9 +260,22 @@ run "kokoro-en patched copy"  scripts/fetch-kokoro-en.sh --verify
 # R-14: belt and braces on the above. Upstream never linked en_ipa.c, so its
 # symbols have never been in a binary; this keeps it that way.
 printf '  %-34s' "no espeak-derived C in binary"
-if [ ! -f target/release/textaudible-app ]; then
+# A Windows exe carries no symbol table: the names live in the .pdb beside
+# it. Without one there is nothing to scan, and that must not read as ok.
+pdb=target/release/textaudible_app.pdb
+if [ ! -f "$bin" ]; then
     echo "SKIPPED (not built)"
-elif [ "$(nm target/release/textaudible-app 2>/dev/null | grep -cE 'TextToPhonemes|TranslateWord|LookupDict2' || true)" != "0" ]; then
+elif [ "$windows" = 1 ] && [ ! -f "$pdb" ]; then
+    echo "SKIPPED on Windows (no .pdb to scan)"
+elif [ "$windows" = 1 ]; then
+    if [ "$(grep -acE 'TextToPhonemes|TranslateWord|LookupDict2' "$pdb" || true)" != "0" ]; then
+        echo "FAIL"
+        echo "      espeak-derived symbols found in $pdb (C-1, R-14)"
+        fail=1
+    else
+        echo "ok"
+    fi
+elif [ "$(nm "$bin" 2>/dev/null | grep -cE 'TextToPhonemes|TranslateWord|LookupDict2' || true)" != "0" ]; then
     echo "FAIL"
     echo "      espeak-derived symbols found in the release binary (C-1, R-14)"
     fail=1

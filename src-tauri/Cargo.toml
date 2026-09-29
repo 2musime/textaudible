@@ -32,5 +32,13 @@ thiserror = "2.0"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "fs", "time", "macros"] }
 hound = "3.5"
 
+# Windows loads Microsoft's CPU-only onnxruntime.dll by absolute path at
+# runtime (src/onnxruntime.rs), so ort-sys links and downloads nothing there.
+# Pinned to the version kokoro-en resolves to, so the features unify.
+[target.'cfg(windows)'.dependencies]
+ort = { version = "=2.0.0-rc.13", default-features = false, features = ["load-dynamic"] }
+# Installed memory for profile.rs, which reads /proc/meminfo on Linux.
+windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation"] }
+
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

@@ -85,6 +85,8 @@ async fn main() {
         .map(PathBuf::from)
         .unwrap_or_default();
     let (model, voices) = (root.join("models/model.onnx"), root.join("voices"));
+    #[cfg(windows)]
+    textaudible::onnxruntime::set_library_path(textaudible::onnxruntime::vendor_dll(&root));
     let options = EngineOptions {
         intra_threads: threads,
         intra_spinning: spinning,

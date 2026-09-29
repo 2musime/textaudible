@@ -7,6 +7,8 @@ mod audio;
 mod bench;
 mod gauntlet;
 mod guards;
+// Fakes espeak-ng with a shell script and reads argv the Unix way.
+#[cfg(unix)]
 mod leaktest;
 mod lenscan;
 mod normprobe;
@@ -29,6 +31,8 @@ async fn main() -> Result<()> {
     if cmd.as_deref() != Some("leaktest") {
         guards::apply_all();
     }
+    #[cfg(windows)]
+    guards::load_cpu_onnxruntime();
 
     match cmd.as_deref() {
         Some("probe") => probe().await,
@@ -46,6 +50,7 @@ async fn main() -> Result<()> {
                 _ => bench::run("model.onnx", "fp32").await,
             }
         }
+        #[cfg(unix)]
         Some("leaktest") => {
             leaktest::run(false, true)?;
             leaktest::run(false, false)?;

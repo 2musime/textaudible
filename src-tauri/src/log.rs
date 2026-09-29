@@ -53,6 +53,10 @@ pub fn event(name: &'static str, fields: &[(&'static str, f64)]) {
 }
 
 /// One previous file is kept, so the log never exceeds twice [`MAX_BYTES`].
+///
+/// A plain rename, not `fsx::replace_file`: this runs on every event, and
+/// retrying while Windows has `log.1` held would stall each one. A rotation
+/// that fails is simply tried again on the next event.
 fn rotate_if_full(path: &Path) {
     if std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) >= MAX_BYTES {
         let _ = std::fs::rename(path, path.with_extension("log.1"));

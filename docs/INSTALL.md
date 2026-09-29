@@ -16,7 +16,7 @@ first launch.
 | Fedora 40 and newer | `textaudible-1.0.0-1.x86_64.rpm` | 323 MB |
 | Ubuntu 24.04 and newer | `Textaudible_1.0.0_amd64.deb` | 327 MB |
 | Other Linux with glibc 2.39+ | `Textaudible_1.0.0_amd64.AppImage` | 401 MB |
-| Windows 10/11 | not yet released | |
+| Windows 10 and 11, 64-bit | `Textaudible_<version>_x64-setup.exe` | about 510 MB |
 
 Download them from the Textaudible page on GitHub Releases, together with
 `SHA256SUMS`. Check your download before installing:
@@ -25,7 +25,12 @@ Download them from the Textaudible page on GitHub Releases, together with
 sha256sum -c SHA256SUMS --ignore-missing
 ```
 
-It should print `OK` for the file you downloaded.
+It should print `OK` for the file you downloaded. On Windows, in PowerShell,
+compare this with the line for your file in `SHA256SUMS`:
+
+```powershell
+Get-FileHash .\Textaudible_<version>_x64-setup.exe -Algorithm SHA256
+```
 
 The size is the speech model: 325 MB of neural network weights that run on your
 machine instead of someone else's server.
@@ -36,6 +41,7 @@ machine instead of someone else's server.
   distribution with glibc 2.39 or newer. **Ubuntu 22.04 is not supported**: a
   part of the speech engine needs a newer system library, and the package
   refuses to install there rather than install something that cannot start.
+- Or Windows 10 or 11, 64-bit (x64). Windows on ARM is not supported.
 - 16 GB RAM and 4 CPU cores recommended; 8 GB works, more slowly under load.
   The application uses about 600 MB while idle with the model loaded, and up
   to about 1.8 GB while rendering, when it runs two voice engines at once.
@@ -86,12 +92,25 @@ sudo apt install libwebkit2gtk-4.1-0
 
 ## Windows
 
-Not released yet. See `docs/SRS.md` risk R-11.
+1. Double-click `Textaudible_<version>_x64-setup.exe`.
+2. Windows SmartScreen shows **"Windows protected your PC"**. The installer
+   is not code-signed, because a certificate costs money that a pre-revenue
+   product does not have (risk R-5). Choose **More info**, then **Run
+   anyway**. This is worth knowing before you see it.
+3. Follow the installer. It installs for your user account only, into
+   `%LOCALAPPDATA%\Textaudible`, and needs no administrator rights.
+4. Start Textaudible from the Start menu or the desktop shortcut. On first
+   launch it asks you to read and accept the Terms of Use, Privacy Policy and
+   Acceptable Use Policy, and to choose a folder for your audio.
 
-When it ships, expect a SmartScreen warning on first run: the installer is not
-code-signed, because a certificate costs money that a pre-revenue product does
-not have (risk R-5). Choose **More info** then **Run anyway**. This is worth
-knowing before you see it.
+Everything the application needs is inside the installer, including the
+speech engine, the Microsoft WebView2 runtime it displays its window with,
+and the Visual C++ runtime. It installs and runs with no internet
+connection. Windows 11 and current Windows 10 already include WebView2, so
+the installer only adds it where it is missing.
+
+If Windows asks which folder to use, choose one you can write to, such as
+`Music` or `Documents`.
 
 ## Updating
 
@@ -108,6 +127,10 @@ Your settings survive:
 | Measured render speed | `~/.local/share/com.sokrab.textaudible/performance.json` |
 | Remembered script, only if turned on | `~/.local/share/com.sokrab.textaudible/remembered-script.txt` |
 | Technical log, never your text | `~/.local/share/com.sokrab.textaudible/logs/` |
+
+On Windows the same files live in `%APPDATA%\com.sokrab.textaudible\`, for
+example `%APPDATA%\com.sokrab.textaudible\settings.json`. The Settings page
+shows the exact folder.
 
 None of these is touched by installing or uninstalling. Back up
 `lexicon.json` if you have built up a long list of pronunciations.
@@ -127,6 +150,16 @@ To remove your settings and pronunciation list as well:
 ```sh
 rm -rf ~/.local/share/com.sokrab.textaudible
 ```
+
+On Windows, open **Settings**, **Apps**, **Installed apps**, find
+Textaudible, and choose **Uninstall**. The uninstaller offers to delete the
+application data too. To remove it by hand later, in PowerShell:
+
+```powershell
+Remove-Item -Recurse "$env:APPDATA\com.sokrab.textaudible", "$env:LOCALAPPDATA\com.sokrab.textaudible"
+```
+
+Your audio files stay where you saved them.
 
 ## Verifying what it does on your machine
 

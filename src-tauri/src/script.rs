@@ -42,11 +42,18 @@ pub fn read(path: &Path) -> Result<String, String> {
     }
     let bytes = std::fs::read(path)
         .map_err(|e| format!("{} could not be read.\nDetails: {e}", path.display()))?;
-    String::from_utf8(bytes).map_err(|_| {
+    let text = String::from_utf8(bytes).map_err(|_| {
         format!(
             "{} is not plain UTF-8 text.\nSave it as UTF-8 text in your editor, then open it again.",
             path.display()
         )
+    })?;
+    // Scripts saved on Windows end lines with CRLF, and the editor splits on
+    // "\n" alone, which would leave a stray "\r" on every line.
+    Ok(if text.contains('\r') {
+        text.replace("\r\n", "\n")
+    } else {
+        text
     })
 }
 
@@ -56,7 +63,7 @@ pub fn write(path: &Path, text: &str) -> Result<(), String> {
     check_extension(path)?;
     let tmp = path.with_extension("textaudible-tmp");
     std::fs::write(&tmp, text)
-        .and_then(|()| std::fs::rename(&tmp, path))
+        .and_then(|()| crate::fsx::replace_file(&tmp, path))
         .map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
             format!(
@@ -85,6 +92,22 @@ mod tests {
             read(&p).expect("open"),
             "Line one.\nLine two, with é and 49 dollars."
         );
+    }
+
+    #[test]
+    fn windows_line_endings_read_as_plain_lines() {
+        let p = dir("crlf").join("episode.txt");
+        std::fs::write(&p, "Line one.\r\nLine two.\r\n").expect("seed");
+        assert_eq!(read(&p).expect("open"), "Line one.\nLine two.\n");
+    }
+
+    #[test]
+    fn saving_over_an_existing_script_replaces_it() {
+        let p = dir("resave").join("episode.txt");
+        write(&p, "First draft.").expect("save");
+        write(&p, "Second draft.").expect("save again");
+        assert_eq!(read(&p).expect("open"), "Second draft.");
+        assert!(!p.with_extension("textaudible-tmp").exists());
     }
 
     #[test]
