@@ -37,6 +37,8 @@ hound = "3.5"
 # Pinned to the version kokoro-en resolves to, so the features unify.
 [target.'cfg(windows)'.dependencies]
 ort = { version = "=2.0.0-rc.13", default-features = false, features = ["load-dynamic"] }
+# Installed memory for profile.rs, which reads /proc/meminfo on Linux.
+windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
