@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Fetch and verify a CPU-only ONNX Runtime static library.
+# Fetch and verify a CPU-only ONNX Runtime: a static library on Linux, and
+# Microsoft's CPU-only onnxruntime.dll on Windows.
 #
 # Textaudible runs on the CPU and only on the CPU. Without this, ort-sys picks
 # a CUDA/TensorRT build of ONNX Runtime for us, because kokoro-en asks for ort
@@ -32,9 +33,12 @@ VENDOR="$ROOT/vendor/onnxruntime"
 VERIFY_ONLY=0
 [[ "${1:-}" == "--verify" ]] && VERIFY_ONLY=1
 
-for tool in curl sha256sum xz tar; do
-    command -v "$tool" >/dev/null 2>&1 || { echo "error: '$tool' is required but not installed" >&2; exit 1; }
-done
+need() {
+    for tool in "$@"; do
+        command -v "$tool" >/dev/null 2>&1 || { echo "error: '$tool' is required but not installed" >&2; exit 1; }
+    done
+}
+need curl sha256sum
 
 [[ -f "$MANIFEST" ]] || { echo "error: manifest not found at $MANIFEST" >&2; exit 1; }
 
@@ -51,12 +55,18 @@ fi
 
 IFS=$'\t' read -r _target features url expected_hash <<<"$row"
 dest="$VENDOR/$TARGET"
-lib="$dest/libonnxruntime.a"
+
+# Linux links pyke's static build; Windows loads Microsoft's release DLL at
+# runtime (src-tauri/src/onnxruntime.rs). The archive format tells them apart.
+case "$url" in
+    *.zip) format=zip;   lib="$dest/onnxruntime.dll"; need unzip ;;
+    *)     format=lzma2; lib="$dest/libonnxruntime.a"; need xz tar ;;
+esac
 
 # Refuse a GPU build outright. The whole point of this script is that the
 # choice of feature set is deliberate, so a careless edit should not slip past.
 case "$features" in
-    *cuda*|*tensorrt*|*rocm*|*nvrtx*)
+    *cuda*|*tensorrt*|*rocm*|*nvrtx*|*directml*)
         echo "error: manifest row for $TARGET requests GPU features: $features" >&2
         echo "       Textaudible is CPU-only. See SRS R-12." >&2
         exit 1
@@ -94,13 +104,23 @@ if [[ "$actual" != "$expected_hash" ]]; then
     exit 1
 fi
 
-# Raw LZMA2, not .xz: ort-sys reads it with Lzma2Reader::new(r, 1 << 26, None),
-# so the dictionary size has to be given explicitly here too.
 mkdir -p "$dest"
-xz --format=raw --lzma2=dict=64MiB -dc "$tmp/archive" > "$tmp/archive.tar"
-tar -xf "$tmp/archive.tar" -C "$dest"
+if [[ "$format" == zip ]]; then
+    # A GPU provider DLL has no business in the CPU release; if one appears,
+    # the pin is wrong. Only the runtime and its notices are kept (R-12).
+    if unzip -Z1 "$tmp/archive" | grep -qiE '(^|/)(directml\.dll|onnxruntime_providers_(cuda|tensorrt|rocm|migraphx|dml|openvino|nv_tensorrt_rtx|qnn|vitisai|webgpu)[^/]*\.dll)$'; then
+        echo "error: archive contains a GPU execution provider, refusing it (SRS R-12)" >&2
+        exit 1
+    fi
+    unzip -q -j -o "$tmp/archive" '*/lib/onnxruntime.dll' '*/LICENSE' '*/ThirdPartyNotices.txt' -d "$dest"
+else
+    # Raw LZMA2, not .xz: ort-sys reads it with Lzma2Reader::new(r, 1 << 26, None),
+    # so the dictionary size has to be given explicitly here too.
+    xz --format=raw --lzma2=dict=64MiB -dc "$tmp/archive" > "$tmp/archive.tar"
+    tar -xf "$tmp/archive.tar" -C "$dest"
+fi
 
-[[ -f "$lib" ]] || { echo "error: archive did not contain libonnxruntime.a" >&2; exit 1; }
+[[ -f "$lib" ]] || { echo "error: archive did not contain $(basename "$lib")" >&2; exit 1; }
 printf '%s' "$expected_hash" > "$dest/.source-sha256"
 
 printf 'ok: %s (%s), %s\n' "$TARGET" "$features" "$(du -h "$lib" | cut -f1)"
