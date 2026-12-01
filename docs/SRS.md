@@ -6,7 +6,7 @@
 | **Version** | 1.1 |
 | **Status** | Amended for Phase 4 (duration control, hardware target) |
 | **Date** | 23 September 2026 (v1.0: 18 September 2026) |
-| **Author** | David Tumusime, Sokrab Information Technology |
+| **Author** | David TUMUSIME |
 | **Supersedes** | v0.2 (Piper sidecar architecture — withdrawn) |
 | **Related** | TA-ADR-0001 (Synthesis Engine Selection), `docs/BUILD_PROMPT.md` |
 
@@ -342,4 +342,4 @@ NFR-3.1 and NFR-3.2 exist because "your scripts never leave your machine" is a p
 3. Which Kokoro voices ship in v1.0, and is the licence manifest complete? (NFR-5.5)
 4. Is int8 or fp32 the shipping precision? (A-4)
 5. What is the distribution and upgrade channel, given no auto-update? (NFR-6.7)
-6. ~~Is Textaudible a Sokrab product or personally owned?~~ **Resolved 23 Sep 2026: a Sokrab product.** Built by a Sokrab employee with Sokrab resources, and published by Sokrab Information Technology. `LICENSE.md` is replaced by the Terms of Use v1.0: free personal and commercial use, unmodified installer shareable. Governing law is left for counsel; see `docs/legal/REVIEW-NOTES.md`..
+6. ~~Is Textaudible a company product or personally owned?~~ **Resolved 1 Dec 2026: personally owned, published by David TUMUSIME.** This replaces the decision of 23 Sep 2026; the written release of rights from the employer it was built under is tracked in `docs/legal/REVIEW-NOTES.md`. `LICENSE.md` is the Terms of Use v1.1: free personal and commercial use, unmodified installer shareable. Governing law is left for counsel; see `docs/legal/REVIEW-NOTES.md`..

@@ -2,6 +2,20 @@
 
 All notable changes to Textaudible. Versions follow semantic versioning.
 
+## 1.3.0, 1 December 2026
+
+A new publisher and app ID, ready for the Microsoft Store.
+
+### Changed
+
+- Textaudible is now published by David TUMUSIME. The Terms of Use,
+  Privacy Policy and Acceptable Use Policy are updated to version 1.1 to
+  name the new publisher and contact, so the app asks you to accept them
+  again. Nothing else in them changes.
+- The app ID is now `io.github.2musime.textaudible`. On first start after
+  updating, your settings, pronunciations and logs move to the new data
+  folder automatically. The homepage is now the GitHub repository.
+
 ## 1.2.0, 29 September 2026
 
 Textaudible on Windows.
@@ -83,7 +97,7 @@ A calmer, clearer app.
 
 ## 1.0.0, 23 September 2026
 
-First public release, published by Sokrab Information Technology.
+First public release.
 
 ### What it does
 

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Textaudible",
-  "version": "1.2.0",
-  "identifier": "com.sokrab.textaudible",
+  "version": "1.3.0",
+  "identifier": "io.github.2musime.textaudible",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:1420",
@@ -53,15 +53,15 @@
       "../THIRD_PARTY_LICENSES.md": "THIRD_PARTY_LICENSES.md"
     },
     "createUpdaterArtifacts": false,
-    "publisher": "Sokrab Information Technology",
-    "homepage": "https://sokrab.com",
-    "copyright": "Copyright 2026 Sokrab Information Technology",
+    "publisher": "David TUMUSIME",
+    "homepage": "https://github.com/2musime/textaudible",
+    "copyright": "Copyright 2026 David TUMUSIME",
     "linux": {
       "deb": {
         "section": "sound",
         "desktopTemplate": "linux/textaudible.desktop.hbs",
         "files": {
-          "/usr/share/metainfo/com.sokrab.textaudible.metainfo.xml": "linux/com.sokrab.textaudible.metainfo.xml"
+          "/usr/share/metainfo/io.github.2musime.textaudible.metainfo.xml": "linux/io.github.2musime.textaudible.metainfo.xml"
         },
         "depends": [
           "libc6 (>= 2.39)"
@@ -70,7 +70,7 @@
       "rpm": {
         "desktopTemplate": "linux/textaudible.desktop.hbs",
         "files": {
-          "/usr/share/metainfo/com.sokrab.textaudible.metainfo.xml": "linux/com.sokrab.textaudible.metainfo.xml"
+          "/usr/share/metainfo/io.github.2musime.textaudible.metainfo.xml": "linux/io.github.2musime.textaudible.metainfo.xml"
         },
         "compression": {
           "type": "none"
@@ -78,7 +78,7 @@
       },
       "appimage": {
         "files": {
-          "/usr/share/metainfo/com.sokrab.textaudible.metainfo.xml": "linux/com.sokrab.textaudible.metainfo.xml"
+          "/usr/share/metainfo/io.github.2musime.textaudible.metainfo.xml": "linux/io.github.2musime.textaudible.metainfo.xml"
         }
       }
     }

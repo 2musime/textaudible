@@ -1,14 +1,14 @@
 # Textaudible Privacy Policy
 
-**Version 1.0, 23 September 2026**\
-**Publisher:** Sokrab Information Technology ("Sokrab", "we")\
-**Website:** https://sokrab.com
+**Version 1.1, 1 December 2026**\
+**Publisher:** David TUMUSIME ("the Publisher")\
+**Contact:** tumusimedavid14@gmail.com
 
 ## The short version
 
 Textaudible does not send anything anywhere. It has no network access, no
-accounts, no analytics, no crash reporting and no advertising. Sokrab
-receives no information about you, your computer, or what you write.
+accounts, no analytics, no crash reporting and no advertising. The
+Publisher receives no information about you, your computer, or what you write.
 
 ## 1. What leaves your computer
 
@@ -32,14 +32,14 @@ it works the way you left it:
 
 The data folder is:
 
-- Linux: `~/.local/share/com.sokrab.textaudible/`
-- Windows: `%APPDATA%\com.sokrab.textaudible\`
+- Linux: `~/.local/share/io.github.2musime.textaudible/`
+- Windows: `%APPDATA%\io.github.2musime.textaudible\`
 
 Audio files are written only to the folder you choose, and only when you ask.
 
 ## 3. Who else gets your information
 
-No one. Sokrab does not collect it, so there is nothing to share, sell or
+No one. The Publisher does not collect it, so there is nothing to share, sell or
 disclose.
 
 ## 4. How to remove it
@@ -65,4 +65,4 @@ updated policy, shown in the application before use.
 
 ## 8. Contact
 
-Questions about privacy: https://sokrab.com
+Questions about privacy: tumusimedavid14@gmail.com
