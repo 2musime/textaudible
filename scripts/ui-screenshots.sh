@@ -39,7 +39,7 @@ for size in "${SIZES[@]}"; do
         -v "$ROOT:/src:ro" -v "$OUT:/out" -e SIZE="$size" -e W="$w" -e H="$h" \
         -e SCRIPT="$SCRIPT" -w /src "$IMAGE" bash -euo pipefail -c '
         export HOME=/tmp/home DISPLAY=:99 WEBKIT_DISABLE_COMPOSITING_MODE=1
-        data=$HOME/.local/share/com.sokrab.textaudible
+        data=$HOME/.local/share/io.github.2musime.textaudible
         Xvfb :99 -screen 0 ${W}x${H}x24 >/dev/null 2>&1 &
         sleep 1
         # A window manager, so the app can be maximised as on a real desktop.

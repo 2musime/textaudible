@@ -14,9 +14,9 @@ Version:        %{version}
 Release:        1
 Summary:        Offline text to speech for content creators
 License:        LicenseRef-Proprietary
-URL:            https://sokrab.com
-Vendor:         Sokrab Information Technology
-Packager:       Sokrab Information Technology
+URL:            https://github.com/2musime/textaudible
+Vendor:         David TUMUSIME
+Packager:       David TUMUSIME <tumusimedavid14@gmail.com>
 # The binary needs glibc 2.39 (built on Ubuntu 24.04, SRS R-15). Saying so
 # makes dnf refuse on older systems instead of installing an app that cannot
 # start.
@@ -39,4 +39,4 @@ cp -a %{staged}/usr %{buildroot}/
 /usr/lib/Textaudible
 /usr/share/applications/Textaudible.desktop
 /usr/share/icons/hicolor/*/apps/textaudible-app.png
-/usr/share/metainfo/com.sokrab.textaudible.metainfo.xml
+/usr/share/metainfo/io.github.2musime.textaudible.metainfo.xml

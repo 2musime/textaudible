@@ -122,7 +122,7 @@ Run against the installed app, not a development build.
 | 9 | Settings, Help, About | Each opens. Settings shows the installed memory |
 | 10 | Network adapter disabled | Everything above still works |
 | 11 | Loaded DLLs | `onnxruntime.dll` and the `*140*.dll` files load from the install folder, never from `System32` |
-| 12 | Log | `%APPDATA%\com.sokrab.textaudible\logs\textaudible.log` has `onnxruntime providers=2 azure=1 accepted=1` |
+| 12 | Log | `%APPDATA%\io.github.2musime.textaudible\logs\textaudible.log` has `onnxruntime providers=2 azure=1 accepted=1` |
 | 13 | Uninstall | The install folder, shortcuts and uninstall entry are removed |
 
 To check item 11 while the app runs, in PowerShell:
@@ -187,8 +187,8 @@ by ear.
   is deliberately repinned.
 - **x64 only.** Windows on ARM is not built or tested.
 - **User data survives uninstall**, as on Linux: settings, pronunciation list
-  and logs in `%APPDATA%\com.sokrab.textaudible`, and the WebView2 cache in
-  `%LOCALAPPDATA%\com.sokrab.textaudible`. An empty registry key,
-  `HKCU\Software\Sokrab Information Technology\Textaudible`, also remains.
+  and logs in `%APPDATA%\io.github.2musime.textaudible`, and the WebView2 cache in
+  `%LOCALAPPDATA%\io.github.2musime.textaudible`. An empty registry key
+  under `HKCU\Software\`, named after the publisher, also remains.
 - **Engine load takes several seconds** on the VM. The window appears at
   once and the status bar says when the engine is ready.

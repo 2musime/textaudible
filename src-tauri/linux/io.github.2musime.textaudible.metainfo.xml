@@ -1,15 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>com.sokrab.textaudible</id>
+  <id>io.github.2musime.textaudible</id>
   <name>Textaudible</name>
   <summary>Offline text to speech for content creators</summary>
-  <developer id="com.sokrab">
-    <name>Sokrab Information Technology</name>
+  <developer id="io.github.2musime">
+    <name>David TUMUSIME</name>
   </developer>
+  <url type="homepage">https://github.com/2musime/textaudible</url>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>LicenseRef-proprietary=https://sokrab.com</project_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <replaces>
+    <id>com.sokrab.textaudible</id>
+  </replaces>
   <launchable type="desktop-id">Textaudible.desktop</launchable>
-  <url type="homepage">https://sokrab.com</url>
   <description>
     <p>
       Textaudible turns written scripts into spoken audio entirely on your own

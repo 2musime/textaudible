@@ -69,8 +69,8 @@ export default function AboutPage({
           <h2 className="about-name">Textaudible {info ? info.appVersion : ""}</h2>
           <p className="hint">Offline text to speech for content creators.</p>
           <p className="hint">
-            Published by Sokrab Information Technology,{" "}
-            <span className="url">https://sokrab.com</span>
+            Published by David TUMUSIME,{" "}
+            <span className="url">tumusimedavid14@gmail.com</span>
           </p>
         </div>
       </section>
@@ -136,7 +136,7 @@ export default function AboutPage({
           <h2>Support</h2>
         </div>
         <p className="hint">
-          For help, visit <span className="url">https://sokrab.com</span>. If
+          For help, email <span className="url">tumusimedavid14@gmail.com</span>. If
           you report a problem, include the diagnostics below.
         </p>
         <div className="actions">

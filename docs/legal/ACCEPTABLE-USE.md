@@ -1,7 +1,7 @@
 # Textaudible Acceptable Use Policy
 
-**Version 1.0, 23 September 2026**\
-**Publisher:** Sokrab Information Technology
+**Version 1.1, 1 December 2026**\
+**Publisher:** David TUMUSIME
 
 Textaudible makes convincing synthetic speech. That is useful, and it can be
 misused. This policy is part of the Terms of Use. Breaking it ends your
@@ -34,8 +34,8 @@ licence.
 
 ## Why this exists
 
-Nothing you write reaches Sokrab, so Sokrab cannot see or check how the
+Nothing you write reaches the Publisher, who cannot see or check how the
 application is used. Responsibility for use rests with the person using it.
 This policy says plainly what that responsibility includes.
 
-Questions: https://sokrab.com
+Questions: tumusimedavid14@gmail.com
