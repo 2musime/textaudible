@@ -2,7 +2,9 @@
 
 All notable changes to Textaudible. Versions follow semantic versioning.
 
-## Unreleased
+## 1.3.0, 1 December 2026
+
+A new publisher and app ID, ready for the Microsoft Store.
 
 ### Changed
 
