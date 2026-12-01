@@ -14,6 +14,7 @@ pub mod fsx;
 pub mod guards;
 pub mod lexicon;
 pub mod log;
+pub mod migrate;
 pub mod normalize;
 #[cfg(windows)]
 pub mod onnxruntime;
@@ -74,6 +75,7 @@ pub fn run() {
             // The lexicon lives beside the app's other settings, not with the
             // models: it is the user's data, and survives reinstalling weights.
             if let Ok(dir) = handle.path().app_data_dir() {
+                let moved = migrate::adopt_old_data_dir(&dir);
                 if let Err(e) =
                     tauri::async_runtime::block_on(state.init_lexicon(dir.join("lexicon.json")))
                 {
@@ -84,6 +86,9 @@ pub fn run() {
                 );
                 tauri::async_runtime::block_on(state.init_settings(dir.join("settings.json")));
                 log::init(&dir.join("logs"));
+                if moved {
+                    log::event("data_dir_migrated", &[]);
+                }
                 let p = state.profile();
                 log::event(
                     "started",

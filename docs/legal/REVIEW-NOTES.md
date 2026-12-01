@@ -8,26 +8,29 @@ drafted by the engineering team from the product's actual behaviour. They are
 distribution, a qualified lawyer should review them, starting with the items
 below.
 
-## Decisions taken for version 1.0
+## Decisions taken for version 1.1 (1 December 2026)
 
 | Item | Decision | Basis |
 |---|---|---|
 | Sharing model | Free for personal and commercial use; unmodified installer may be shared free of charge | Product owner: experimental release, shared with Fedora and Ubuntu users for feedback |
-| Publisher | Sokrab Information Technology | Product owner: built as a Sokrab employee with Sokrab resources. Entity name taken from `docs/SRS.md` |
+| Publisher | David TUMUSIME, as an individual | Product owner, 1 Dec 2026. Matches the Microsoft Store developer account. Replaces the company publisher named in version 1.0 |
 | Governing law | **Clause omitted** | Product owner unsure. Not chosen by engineering |
-| Contact | https://sokrab.com | Product owner. No email address published |
+| Contact | tumusimedavid14@gmail.com | Product owner. The Store account's email |
+| Price and network | Free, fully offline | Product owner. No paid tier, no network access |
 
 ## For counsel
 
-1. **Entity name.** Confirm "Sokrab Information Technology" is the exact
-   registered name of the publishing entity, and its country of registration.
+1. **Publisher identity.** Confirm that publishing as a named individual,
+   with a personal email as the only contact, is acceptable for the Terms and
+   the Microsoft Store listing.
 2. **Governing law and disputes.** Version 1.0 has no governing-law or
    dispute clause. Decide whether to add one, and which jurisdiction. It
    usually follows the publishing entity's place of registration.
-3. **Ownership of the software.** `LICENSE.md` previously named David
-   TUMUSIME as copyright holder. The product owner states the work was done
-   as a Sokrab employee using Sokrab resources, and that Sokrab publishes it.
-   Confirm the assignment of rights, and whether anything must be documented.
+3. **Ownership of the software.** Version 1.0 named a company as
+   publisher, because the product owner stated the work was done as its
+   employee using its resources. From version 1.1 the product owner publishes
+   it personally. Obtain a written release or assignment of rights from that
+   employer before publishing, and confirm nothing else must be documented.
 4. **Warranty disclaimer and liability limit.** Written to the general
    "fullest extent the law allows" pattern. Confirm they hold for the chosen
    jurisdiction and for consumers.

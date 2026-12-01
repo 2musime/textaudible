@@ -120,7 +120,7 @@ library. Install it and try again:
 
 Your settings and pronunciation list live in:
 
-`~/.local/share/com.sokrab.textaudible/`
+`~/.local/share/io.github.2musime.textaudible/`
 
 Your script is not saved unless you save it (**Save** above the editor, or
 Ctrl + S), or turn on **Remember my script between sessions** in Settings.
@@ -152,4 +152,4 @@ To remove your settings and pronunciations too, delete the folder shown under
 
 ## Support
 
-Visit https://sokrab.com
+Email tumusimedavid14@gmail.com

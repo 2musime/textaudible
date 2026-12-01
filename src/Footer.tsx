@@ -34,8 +34,8 @@ export default function Footer({
           </button>
         </nav>
         <span className="footer-meta">
-          {version ? `Textaudible ${version}` : "Textaudible"} · © 2026 Sokrab
-          Information Technology
+          {version ? `Textaudible ${version}` : "Textaudible"} · © 2026 David
+          TUMUSIME
         </span>
       </div>
     </footer>

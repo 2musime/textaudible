@@ -44,7 +44,7 @@ for ubuntu in 24.04; do
         export DEBIAN_FRONTEND=noninteractive
         apt-get -qq update >/dev/null
         apt-get -qq install -y xvfb xauth /pkg/Textaudible_${VERSION}_amd64.deb >/dev/null
-        test -f /usr/share/metainfo/com.sokrab.textaudible.metainfo.xml
+        test -f /usr/share/metainfo/io.github.2musime.textaudible.metainfo.xml
         test -f /usr/share/icons/hicolor/128x128/apps/textaudible-app.png
         $LAUNCH"
 done

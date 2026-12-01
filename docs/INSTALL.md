@@ -122,14 +122,14 @@ Your settings survive:
 
 | What | Where it lives |
 |---|---|
-| Settings, including your export folder | `~/.local/share/com.sokrab.textaudible/settings.json` |
-| Pronunciation list | `~/.local/share/com.sokrab.textaudible/lexicon.json` |
-| Measured render speed | `~/.local/share/com.sokrab.textaudible/performance.json` |
-| Remembered script, only if turned on | `~/.local/share/com.sokrab.textaudible/remembered-script.txt` |
-| Technical log, never your text | `~/.local/share/com.sokrab.textaudible/logs/` |
+| Settings, including your export folder | `~/.local/share/io.github.2musime.textaudible/settings.json` |
+| Pronunciation list | `~/.local/share/io.github.2musime.textaudible/lexicon.json` |
+| Measured render speed | `~/.local/share/io.github.2musime.textaudible/performance.json` |
+| Remembered script, only if turned on | `~/.local/share/io.github.2musime.textaudible/remembered-script.txt` |
+| Technical log, never your text | `~/.local/share/io.github.2musime.textaudible/logs/` |
 
-On Windows the same files live in `%APPDATA%\com.sokrab.textaudible\`, for
-example `%APPDATA%\com.sokrab.textaudible\settings.json`. The Settings page
+On Windows the same files live in `%APPDATA%\io.github.2musime.textaudible\`, for
+example `%APPDATA%\io.github.2musime.textaudible\settings.json`. The Settings page
 shows the exact folder.
 
 None of these is touched by installing or uninstalling. Back up
@@ -148,7 +148,7 @@ rm Textaudible*.AppImage         # AppImage
 To remove your settings and pronunciation list as well:
 
 ```sh
-rm -rf ~/.local/share/com.sokrab.textaudible
+rm -rf ~/.local/share/io.github.2musime.textaudible
 ```
 
 On Windows, open **Settings**, **Apps**, **Installed apps**, find
@@ -156,7 +156,7 @@ Textaudible, and choose **Uninstall**. The uninstaller offers to delete the
 application data too. To remove it by hand later, in PowerShell:
 
 ```powershell
-Remove-Item -Recurse "$env:APPDATA\com.sokrab.textaudible", "$env:LOCALAPPDATA\com.sokrab.textaudible"
+Remove-Item -Recurse "$env:APPDATA\io.github.2musime.textaudible", "$env:LOCALAPPDATA\io.github.2musime.textaudible"
 ```
 
 Your audio files stay where you saved them.

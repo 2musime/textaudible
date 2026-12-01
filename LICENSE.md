@@ -1,17 +1,17 @@
 # Textaudible Terms of Use
 
-**Version 1.0, 23 September 2026**\
-**Publisher:** Sokrab Information Technology ("Sokrab", "we", "us")\
-**Website:** https://sokrab.com
+**Version 1.1, 1 December 2026**\
+**Publisher:** David TUMUSIME ("the Publisher")\
+**Contact:** tumusimedavid14@gmail.com
 
-These terms are an agreement between you and Sokrab for the Textaudible
+These terms are an agreement between you and the Publisher for the Textaudible
 software, including its installers, speech model, voices and documentation
 (together, "the Software"). By installing or using the Software you agree to
 these terms. If you do not agree, do not install or use it.
 
 ## 1. What you may do
 
-Sokrab grants you a free, non-exclusive, non-transferable, revocable licence
+The Publisher grants you a free, non-exclusive, non-transferable, revocable licence
 to:
 
 - install and use the Software on any computer you own or control;
@@ -27,7 +27,7 @@ and no payment.
 You keep all rights to the scripts you write and to the audio the Software
 produces from them. You may use that audio for any lawful purpose, including
 commercial work such as podcasts, videos, courses and client projects, with
-no royalty owed to Sokrab.
+no royalty owed to the Publisher.
 
 You are responsible for having the right to use the text you put into the
 Software, and for how you use the audio it produces.
@@ -37,12 +37,12 @@ Software, and for how you use the audio it produces.
 You may not:
 
 - sell, rent or charge for the Software itself, or include it in another
-  product or service, without Sokrab's written permission;
+  product or service, without the Publisher's written permission;
 - modify it, or distribute a modified version;
 - reverse engineer, decompile or disassemble it, except to the extent the law
   applicable to you allows this despite this restriction;
 - remove or alter any copyright, licence or attribution notice;
-- present the Software, or anything you share, as made or endorsed by Sokrab
+- present the Software, or anything you share, as made or endorsed by the Publisher
   when it is not;
 - use it in breach of the Acceptable Use Policy, which forms part of these
   terms.
@@ -58,15 +58,15 @@ you.
 
 ## 5. Privacy
 
-The Software runs entirely on your computer and has no network access. Sokrab
-receives nothing from it. The Privacy Policy, installed with the Software,
+The Software runs entirely on your computer and has no network access. The
+Publisher receives nothing from it. The Privacy Policy, installed with the Software,
 explains what is stored on your computer and how to remove it.
 
 ## 6. Early release, no obligation to update
 
 This is an early public release, shared so that people can try it and give
-feedback. Features may change or be removed in later versions. Sokrab has no
-obligation to provide support, fixes or updates. The Software never updates
+feedback. Features may change or be removed in later versions. The Publisher has
+no obligation to provide support, fixes or updates. The Software never updates
 itself; new versions are installed by hand.
 
 ## 7. No warranty
@@ -81,7 +81,7 @@ the Software produces before you publish or rely on it.
 
 ## 8. Limitation of liability
 
-To the fullest extent the applicable law allows, Sokrab is not liable for any
+To the fullest extent the applicable law allows, the Publisher is not liable for any
 indirect, incidental, special, consequential or punitive damages, or for any
 loss of data, profit, revenue or goodwill, arising from your use of, or
 inability to use, the Software. Nothing in these terms excludes liability
@@ -102,7 +102,6 @@ the Software shows them again and asks you to accept them before use.
 
 ## 11. Contact
 
-Questions about these terms: https://sokrab.com
+Questions about these terms: tumusimedavid14@gmail.com
 
-Copyright 2026 Sokrab Information Technology. All rights reserved, except as
-granted above.
+Copyright 2026 David TUMUSIME. All rights reserved, except as granted above.

@@ -4,7 +4,7 @@
 |---|---|
 | **Status** | Accepted — conditional on M0 spike outcome |
 | **Date** | 18 September 2026 |
-| **Deciders** | David Tumusime, Sokrab Information Technology |
+| **Deciders** | David TUMUSIME |
 | **Related** | TA-SRS-001, `docs/BUILD_PROMPT.md` |
 
 **Revision history**
