@@ -173,6 +173,86 @@ needs administrator rights and would also cut off the remote session used
 for the test. Audio playback was confirmed from the player's progress, not
 by ear.
 
+## Microsoft Store (MSIX)
+
+The Store package holds the same files as the installer, without the
+WebView2 installer (an MSIX uses the WebView2 that Windows already has). It
+is packed with Microsoft's `winapp` CLI and uploaded **unsigned**; Microsoft
+signs it. Store listing texts and Partner Center answers are in
+`packaging/msix/STORE-LISTING.md`.
+
+| File | Purpose |
+|---|---|
+| `packaging/msix/Package.appxmanifest` | Store identity, display names, capabilities |
+| `packaging/msix/Assets/` | Store and Start menu icons, generated from `branding/build/icon-1024.png` |
+| `packaging/msix/store-tile-300.png` | Optional 300 x 300 tile for the Store listing page |
+| `scripts/stage-msix.sh` | Stages the exe, the resources and `Assets/` into `target/msix/stage` |
+
+The manifest identity comes from Partner Center, **Product identity**, and
+must match it exactly: Name `DavidTUMUSIME.Textaudible`, Publisher
+`CN=6F9620C9-E02C-41FB-AEDF-3FD9926F8962`, PublisherDisplayName
+`David TUMUSIME`. The only capability is `runFullTrust`; there is no network
+capability. Each release needs a new four-part version whose last part is 0,
+for example `1.3.1.0`. Edit `Version` in the manifest before packing.
+
+### Building the Store package
+
+After the build steps and the quality gate above, in Git Bash:
+
+```sh
+scripts/stage-msix.sh
+```
+
+Then in PowerShell, from the repository root (`winget install
+microsoft.winappcli --source winget` once):
+
+```powershell
+winapp pack .\target\msix\stage --manifest .\packaging\msix\Package.appxmanifest --no-sign --output .\target\msix\Textaudible_<version>_x64.msix
+Get-FileHash .\target\msix\Textaudible_<version>_x64.msix -Algorithm SHA256
+```
+
+Upload that file in Partner Center, **Packages**.
+
+### Testing before upload
+
+Windows only installs a signed MSIX, so tests use a local certificate. Keep
+`devcert.pfx` out of git: it holds a private key under the public default
+password, and `.gitignore` excludes `*.pfx`.
+
+```powershell
+winapp cert generate --manifest .\packaging\msix\Package.appxmanifest --output .\target\msix\devcert.pfx --if-exists skip
+winapp cert install .\target\msix\devcert.pfx      # as administrator, once
+winapp pack .\target\msix\stage --manifest .\packaging\msix\Package.appxmanifest --cert .\target\msix\devcert.pfx --output .\target\msix\Textaudible_<version>_x64_test.msix
+Add-AppxPackage .\target\msix\Textaudible_<version>_x64_test.msix
+```
+
+Run the test checklist above against the installed package. Under MSIX the
+data folder is redirected: the log is in
+`%LOCALAPPDATA%\Packages\DavidTUMUSIME.Textaudible_3qxxrp91kgsae\LocalCache\Roaming\io.github.2musime.textaudible\logs\`.
+Then run the Windows App Certification Kit, as administrator:
+
+```powershell
+$kit = "C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe"
+& $kit reset
+& $kit test -appxpackagepath <full path to the _test.msix> -reportoutputpath <full path>\wack-report.xml
+```
+
+### Results for 1.3.0, 7 December 2026
+
+Same VM as above. Built from tag `v1.3.0` (0f9355d); quality gate passed.
+
+| Check | Result |
+|---|---|
+| Store package `Textaudible_1.3.0.0_x64.msix` | 325,747,553 bytes, SHA-256 `3288B55154F03BDB482D350D56B75DCF8F43E140DB1A2EBEBD0AF0F141148B76` |
+| Test package installed from the Start menu | Started; `onnxruntime.dll` and the four `*140*.dll` loaded from `C:\Program Files\WindowsApps\...`, never `System32` |
+| Log | `onnxruntime providers=2 azure=1 accepted=1`; engine loaded in 3.9 s |
+| Uninstall | Package, Start menu entry and data folder removed |
+| Certification Kit | Overall **PASS**. The optional "Blocked executables" test failed: the exe references `CreateProcessW` and `ShellExecuteW`, and random byte runs in the model and voice files match names such as `cmd` and `reg`. Optional tests do not block submission |
+
+ONNX Runtime came from a copy fetched and verified on 29 September 2026,
+because `github.com/microsoft/onnxruntime` returned 404 on 7 December 2026.
+See the limitation below.
+
 ## Known limitations
 
 - **Unsigned installer.** Windows SmartScreen shows "Windows protected your
@@ -185,10 +265,17 @@ by ear.
 - **The Visual C++ runtime is pinned to MSVC 14.51.** After a Visual Studio
   update, `scripts/fetch-vcruntime.sh` fails until `scripts/vcruntime.sha256`
   is deliberately repinned.
+- **ONNX Runtime download unavailable.** On 7 December 2026 the pinned URL
+  in `scripts/onnxruntime.sha256`, and the whole `microsoft/onnxruntime`
+  repository, returned 404. A fresh clone cannot run
+  `scripts/fetch-onnxruntime.sh` until the pin points at a working official
+  source with a freshly verified hash.
 - **x64 only.** Windows on ARM is not built or tested.
 - **User data survives uninstall**, as on Linux: settings, pronunciation list
   and logs in `%APPDATA%\io.github.2musime.textaudible`, and the WebView2 cache in
   `%LOCALAPPDATA%\io.github.2musime.textaudible`. An empty registry key
-  under `HKCU\Software\`, named after the publisher, also remains.
+  under `HKCU\Software\`, named after the publisher, also remains. The
+  Store version keeps its data inside the package's own folder, which
+  Windows removes on uninstall.
 - **Engine load takes several seconds** on the VM. The window appears at
   once and the status bar says when the engine is ready.
