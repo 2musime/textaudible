@@ -66,3 +66,11 @@ vendor/
 
 # --- Release artefacts (scripts/release/build.sh) ---
 /release/
+
+# --- Microsoft Store packages and test certificates (docs/WINDOWS.md) ---
+# A test .pfx holds a private key under winapp's public default password.
+*.pfx
+*.msix
+*.msixbundle
+*.msixupload
+wack-report.xml
