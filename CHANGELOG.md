@@ -12,11 +12,6 @@ All notable changes to Textaudible. Versions follow semantic versioning.
   same resource lists as the installer. Build and test steps, and the 1.3.0
   results, are in `docs/WINDOWS.md`.
 
-### Known issues
-
-- The pinned ONNX Runtime download for Windows returns 404, so a fresh
-  clone cannot fetch it until the pin is moved to a working official source.
-
 ## 1.3.0, 1 December 2026
 
 A new publisher and app ID, ready for the Microsoft Store.

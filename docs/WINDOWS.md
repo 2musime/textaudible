@@ -251,7 +251,8 @@ Same VM as above. Built from tag `v1.3.0` (0f9355d); quality gate passed.
 
 ONNX Runtime came from a copy fetched and verified on 29 September 2026,
 because `github.com/microsoft/onnxruntime` returned 404 on 7 December 2026.
-See the limitation below.
+The outage was temporary: on 8 December 2026 the pinned download worked
+again and matched its pinned SHA-256.
 
 ## Known limitations
 
@@ -265,11 +266,6 @@ See the limitation below.
 - **The Visual C++ runtime is pinned to MSVC 14.51.** After a Visual Studio
   update, `scripts/fetch-vcruntime.sh` fails until `scripts/vcruntime.sha256`
   is deliberately repinned.
-- **ONNX Runtime download unavailable.** On 7 December 2026 the pinned URL
-  in `scripts/onnxruntime.sha256`, and the whole `microsoft/onnxruntime`
-  repository, returned 404. A fresh clone cannot run
-  `scripts/fetch-onnxruntime.sh` until the pin points at a working official
-  source with a freshly verified hash.
 - **x64 only.** Windows on ARM is not built or tested.
 - **User data survives uninstall**, as on Linux: settings, pronunciation list
   and logs in `%APPDATA%\io.github.2musime.textaudible`, and the WebView2 cache in
